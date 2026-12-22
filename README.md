@@ -1,14 +1,11 @@
-![Lang.js – Localization library written in JavaScript highly inspired on Laravel's Lang.](banner.png)
+![Lang.js – Laravel's Translator class in JavaScript](banner.png)
 
 [![Tests](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml/badge.svg)](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml)
-![Laravel 5.5](https://img.shields.io/badge/Laravel-5.5-f4645f.svg)
-![Laravel 5.0](https://img.shields.io/badge/Laravel-5.0-f4645f.svg)
-![NPM Montly Downloads](https://img.shields.io/npm/dm/lang.js.svg)
-[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/rmariuzzo/Lang.js/master/LICENSE)
+[![npm version](https://img.shields.io/npm/v/lang.js.svg)](https://www.npmjs.com/package/lang.js)
+[![npm downloads](https://img.shields.io/npm/dm/lang.js.svg)](https://www.npmjs.com/package/lang.js)
+[![License](https://img.shields.io/npm/l/lang.js.svg)](LICENSE)
 
-<br>
-<br>
-<br>
+Use your Laravel translations in JavaScript, with the same API as Laravel's [`Translator`](https://laravel.com/docs/localization). It has no dependencies and includes TypeScript types.
 
 ## Installation
 
@@ -16,272 +13,176 @@
 npm install lang.js
 ```
 
-<br>
-<br>
-<br>
-
-[![Are you interested in the next version?](.github/next-version.svg)](https://github.com/rmariuzzo/Lang.js/tree/next)
-
-<br>
-<br>
-<br>
-
-## Documentation
-
-### Initialization
+## Usage
 
 ```js
-var lang = new Lang({
-    messages: source,
-    locale: 'fr',
-    fallback: 'zn'
-});
-```
+import Lang from 'lang.js';
 
-To use `Lang.js` we need to specify at least the messages sources. This can be done during instantiation as shown in the previous code or later using the [`setMessages()`](#setmessages) method.
-
-### Messages source format
-
-The messages source format looks like:
-
-```js
-{
-    "locale1.name": {
-        "key1": "value1",
-        "key2": "value2",
-        // ... and more key-value pairs.
+const lang = new Lang({
+    messages: {
+        'en.messages': {
+            welcome: 'Welcome, :name!',
+            apples: 'one apple|:count apples'
+        },
+        'es.messages': {
+            welcome: '¡Bienvenido, :name!'
+        }
     },
-    "locale2.name": {
-        "key1": "value1",
-        "key2": "value2",
-        // ... and more key-value pairs.
-    },
-    // ... and more locales.
-}
+    locale: 'es',
+    fallback: 'en'
+});
+
+lang.get('messages.welcome', { name: 'Ana' }); // "¡Bienvenido, Ana!"
+lang.choice('messages.apples', 3); // "3 apples"
 ```
 
-See the sample used in tests located at: `test/fixture/messages.json`.
+To generate the messages from your Laravel app, use [Laravel-JS-Localization](https://github.com/rmariuzzo/Laravel-JS-Localization):
 
-### Methods
-
-#### `setMessages`
-
-Set messages source. Check [messages source format](#messages-source-format).
-
-```js
-var lang = new Lang();
-lang.setMessages(source);
+```bash
+php artisan lang:js --module resources/js/messages.js
 ```
 
-#### `getLocale`
+### Options
 
-Get the current locale, if none set, the default locale will be returned (`en`).
+| Option | Description |
+|---|---|
+| `messages` | The [messages](#messages) to use. |
+| `locale` | The current locale. Defaults to the `lang` attribute of the page, or `en`. |
+| `fallback` | The locale to use when a message is not found in the current one. |
+| `returnArrays` | Set to `true` to [get arrays and objects](#arrays-and-objects). |
+| `missingKeyHandler` | A function to call when a [message is not found](#missing-messages). |
 
-```js
-var lang = new Lang();
+### Messages
 
-lang.getLocale();
-// > "en"
-
-lang.setLocale('fr');
-lang.getLocale();
-// > "fr"
-```
-
-#### `setLocale`
-
-Set the current locale.
+Messages are grouped by locale and file name. Use dots for nested messages, and slashes for files in a subdirectory:
 
 ```js
-var lang = new Lang();
-
-lang.setLocale('ht');
-lang.getLocale();
-// > "ht"
-```
-
-#### `getFallback`
-
-Get the fallback locale.
-
-```js
-var lang = new Lang();
-
-lang.getFallback();
-// > undefined
-
-lang.setFallback('de');
-lang.getFallback();
-// > "de"
-```
-
-#### `setFallback`
-
-Set the fallback locale. When retrieving a message (using [`get()`](#get) or [`has()`](#has)) which is not defined in the specified locale, then it will try to find a message with the fallback locale (if set).
-
-```js
-var lang = new Lang({
+const lang = new Lang({
     messages: {
-        'en.greetings': {
-            'hi': 'Hi',
-            'hello': 'Hello'
-        },
-        'it.greetings': {
-            'hi': 'Salve'
-        }
+        'en.messages': { home: { title: 'Home' } },
+        'en.forum.thread': { reply: 'Reply' }
     }
 });
 
-lang.setLocale('it');
-lang.get('greetings.hello');
-// > "greetings.hello"
-
-lang.setFallback('en');
-lang.get('greetings.hello');
-// > "Hello"
+lang.get('messages.home.title'); // "Home"
+lang.get('forum/thread.reply'); // "Reply"
 ```
 
-#### `has`
+### Replacements
 
-Indicate if a given key is defined on the messages source. Return `true` if the key is defined on the messages source, otherwise `false`. This method will try to get a message for the specified locale, if not found, then it will return a message for the fallback locale, if not found, then `false` will be returned.
+Placeholders follow the case used in the message:
 
 ```js
-var lang = new Lang({
-    messages: {
-        'en.greetings': {
-            'hi': 'Hi'
-        },
-        'es.greetings': {
-            'hi': 'Hola'
-        }
-    }
+const lang = new Lang({
+    messages: { 'en.messages': { hello: 'Hello :name, :Name and :NAME' } }
 });
 
-lang.has('greetings.hi');
-// > true
-
-lang.has('greetings.hi', 'es');
-// > true
-
-lang.has('greetings.hello');
-// > false
+lang.get('messages.hello', { name: 'ana' }); // "Hello ana, Ana and ANA"
 ```
 
-#### `get`
+### Plurals
 
-Get a translation message if found, otherwise return the given key. This method will try to get a message for the specified locale, if not found, then it will return a message for the fallback locale, if not found, then the given key will be returned.
-
-```js
-var lang = new Lang({
-    messages: {
-        'en.greetings': {
-            'hi': 'Hi'
-        },
-        'es.greetings': {
-            'hi': 'Hola'
-        }
-    }
-});
-
-lang.get('greetings.hi');
-// > "Hi"
-
-lang.get('greetings.hi', {}, 'es');
-// > "Hola"
-
-lang.get('greetings.hello');
-// > "greetings.hello"
-```
-
-Get a translation file from a nested directory
+Separate each form with `|`. You can also set the exact numbers or ranges:
 
 ```js
-Lang.get('forum/thread.hello');
-// > "Hello"
-
-Lang.get('forum/thread.hello', {}, 'es');
-// > "Hola"
-```
-
-#### `trans`
-
-This method act as an alias of [`get()`](#get).
-
-#### `choice`
-
-Get the plural or singular form of the message specified based on an integer value.
-
-```js
-var lang = new Lang({
+const lang = new Lang({
     messages: {
         'en.fruits': {
-            'apple': 'apple|apples'
-        },
-        'es.fruits': {
-            'apple': 'manzana|manzanas'
+            apples: 'one apple|:count apples',
+            pears: '{0} No pears|[1,19] Some pears|[20,*] Many pears'
         }
     }
 });
 
-lang.choice('fruits.apple', 1);
-// > "apple"
-
-lang.choice('fruits.apple', 4);
-// > "apples"
-
-lang.choice('fruits.apple', 4, {}, 'es');
-// > "manzanas"
+lang.choice('fruits.apples', 1); // "one apple"
+lang.choice('fruits.apples', 5); // "5 apples"
+lang.choice('fruits.pears', 0); // "No pears"
+lang.choice('fruits.pears', 20); // "Many pears"
 ```
-You may even create more complex pluralization rules which specify translation strings for multiple number ranges:
+
+### Translation strings as keys
+
+Use `__()` for messages from Laravel [JSON files](https://laravel.com/docs/localization#using-translation-strings-as-keys), such as `lang/es.json`. It also works with any other message:
 
 ```js
-var lang = new Lang({
+const lang = new Lang({
     messages: {
-        'en.fruits': {
-            'apple': '{0} There are none|[1,19] There are some|[20,*] There are many'
-        }
-    }
+        'es.strings': { 'Hello :name': 'Hola :name' },
+        'es.messages': { home: 'Inicio' }
+    },
+    locale: 'es'
 });
 
-lang.choice('fruits.apple', 0);   
-// > "There are none"
-
-lang.choice('fruits.apple', 1);   
-// > "There are some"
-
-lang.choice('fruits.apple', 3);   
-// > "There are some"
-
-lang.choice('fruits.apple', 20);   
-// > "There are many"
-
-lang.choice('fruits.apple', 22);   
-// > "There are many
+lang.__('Hello :name', { name: 'Ana' }); // "Hola Ana"
+lang.__('messages.home'); // "Inicio"
+lang.__('Not translated'); // "Not translated"
 ```
 
-#### `transChoice`
+If you load the JSON files yourself, add them under the locale and use any method:
 
-This method act as an alias of [`choice()`](#choice).
+```js
+const lang = new Lang({
+    messages: { es: { 'Log in': 'Entrar' } },
+    locale: 'es'
+});
 
-<br>
-<br>
-<br>
+lang.get('Log in'); // "Entrar"
+```
 
-## Development
+### Arrays and objects
 
- 1. Fork this repository and clone it.
- 2. Create a branch from develop: `git checkout -b feature/xxxxxxx`
- 3. Submit a PR to be merge into develop branch.
+By default, only strings are returned. Enable `returnArrays` to also get arrays and objects:
 
-**[Get help!](https://gitter.im/rmariuzzo/Lang.js)**
+```js
+const lang = new Lang({
+    messages: { 'en.faq': { questions: ['Who?', 'Why?'] } },
+    returnArrays: true
+});
 
-<br>
-<br>
-<br>
+lang.get('faq.questions'); // ["Who?", "Why?"]
+```
 
-## Testing
+### Missing messages
 
-To run the tests use the following commands:
+When a message is not found, its key is returned. Use a handler to report it, or to return a different text:
 
- - Single run: `npm run test`
- - Run on changes: `npm run test:watch`
+```js
+const lang = new Lang({ messages: {} });
+
+lang.handleMissingKeysUsing((key, replacements, locale, fallback) => {
+    console.warn(`Missing ${locale} message: ${key}`);
+    return `[${key}]`;
+});
+
+lang.get('messages.home'); // "[messages.home]"
+```
+
+## API
+
+| Method | Description |
+|---|---|
+| `get(key, replacements?, locale?)` | Get a message, or the key if not found. |
+| `trans(key, replacements?)` | Alias of `get()`. |
+| `__(key, replacements?, locale?)` | Get a message, including the ones from JSON files. |
+| `choice(key, count, replacements?, locale?)` | Get the plural form of a message for the given count. |
+| `transChoice(key, count, replacements?, locale?)` | Alias of `choice()`. |
+| `has(key, locale?)` | Check if a message exists in the locale or in the fallback. |
+| `getLocale()` / `setLocale(locale)` | Get or set the current locale. |
+| `getFallback()` / `setFallback(locale)` | Get or set the fallback locale. |
+| `setMessages(messages)` | Replace all the messages. |
+| `handleMissingKeysUsing(handler)` | Set the function to call when a message is not found. |
+
+## Contributing
+
+Pull requests are welcome! Create a branch from `master` and add tests for your changes:
+
+```bash
+npm install
+npm test
+```
+
+Use `npm run test:watch` to run the tests on every change. If you need help, [open an issue](https://github.com/rmariuzzo/Lang.js/issues).
+
+## License
+
+[MIT](LICENSE)

@@ -59,4 +59,17 @@ describe('The lang.__() method', function() {
         expect(lang.get('Welcome')).toBe('Welcome');
         expect(lang.get('strings.Welcome')).toBe('Witaj');
     });
+
+    it('should call the missing key handler once with the replacements', function() {
+        var calls = [];
+        lang.handleMissingKeysUsing(function(key, replacements, locale, fallback) {
+            calls.push([key, replacements, locale, fallback]);
+            return 'Missing :name';
+        });
+        lang.__('Welcome');
+        lang.__('home.title');
+        expect(calls).toEqual([]);
+        expect(lang.__('Bye :name', { name: 'Ana' })).toBe('Missing Ana');
+        expect(calls).toEqual([['Bye :name', { name: 'Ana' }, 'pl', 'en']]);
+    });
 });

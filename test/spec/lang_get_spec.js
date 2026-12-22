@@ -90,6 +90,51 @@ describe('The lang.get() method', function () {
         })).toBe('Your order contains 5 items with 3 papayas and 2 mangoes');
     });
 
+    it('should call the missing key handler and return the passed key when not found', function () {
+        var calls = [];
+        lang.setFallback('es');
+        lang.handleMissingKeysUsing(function () {
+            calls.push(Array.prototype.slice.call(arguments));
+        });
+        expect(lang.get('foo.bar')).toBe('foo.bar');
+        expect(lang.get('foo.bar', { a: 'b' }, 'fr')).toBe('foo.bar');
+        expect(calls).toEqual([
+            ['foo.bar', {}, 'en', 'es'],
+            ['foo.bar', { a: 'b' }, 'fr', 'es']
+        ]);
+    });
+
+    it('should return the string returned by the missing key handler', function () {
+        lang = new Lang({
+            messages: messages,
+            missingKeyHandler: function (key) { return 'Missing: ' + key; }
+        });
+        expect(lang.get('foo.bar')).toBe('Missing: foo.bar');
+        expect(lang.choice('foo.bar', 2)).toBe('Missing: foo.bar');
+    });
+
+    it('should call the missing key handler only once per missing message', function () {
+        var calls = 0;
+        lang.handleMissingKeysUsing(function (key) {
+            calls++;
+            lang.get('also.missing');
+        });
+        lang.get('messages.home');
+        lang.has('foo.bar');
+        expect(calls).toBe(0);
+        lang.get('foo.bar');
+        lang.choice('foo.bar', 1);
+        expect(calls).toBe(2);
+    });
+
+    it('should keep working after the missing key handler throws', function () {
+        lang.handleMissingKeysUsing(function (key) { throw new Error(key); });
+        expect(function () { lang.get('foo.bar'); }).toThrowError('foo.bar');
+        expect(function () { lang.get('foo.bar'); }).toThrowError('foo.bar');
+        lang.handleMissingKeysUsing(null);
+        expect(lang.get('foo.bar')).toBe('foo.bar');
+    });
+
     // JSON Translation string as key
     it('should return the spanish translation when a key exists', function() {
         expect(lang.get('Hello', [], 'es')).toBe('Hola');

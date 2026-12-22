@@ -56,6 +56,7 @@
         this.locale = options.locale || inferLocale() || defaults.locale;
         this.fallback = options.fallback;
         this.messages = options.messages;
+        this.missingKeyHandler = options.missingKeyHandler;
         this.returnArrays = options.returnArrays === true;
     };
 
@@ -113,6 +114,42 @@
     };
 
     /**
+     * Set the function to call when a message is not found.
+     *
+     * @param handler {function} Receives the key, replacements, locale and fallback. If it returns a string,
+     *                           that is used instead of the key.
+     *
+     * @return void
+     */
+    Lang.prototype.handleMissingKeysUsing = function(handler) {
+        this.missingKeyHandler = handler;
+    };
+
+    /**
+     * Calls the missing key handler, if any.
+     *
+     * @param key {string} The key that was not found.
+     * @param replacements {object} The replacements given for the message.
+     * @param locale {string} The locale given, if any.
+     *
+     * @return {string} The string returned by the handler, otherwise the given key.
+     */
+    Lang.prototype._handleMissingKey = function(key, replacements, locale) {
+        // Keys that are missing inside the handler are ignored to prevent infinite loops.
+        if (typeof this.missingKeyHandler !== 'function' || typeof key !== 'string' || this._handlingMissingKey) {
+            return key;
+        }
+
+        this._handlingMissingKey = true;
+        try {
+            var result = this.missingKeyHandler(key, replacements || {}, locale || this.getLocale(), this.getFallback());
+            return typeof result === 'string' ? result : key;
+        } finally {
+            this._handlingMissingKey = false;
+        }
+    };
+
+    /**
      * This method act as an alias to get() method.
      *
      * @param key {string} The key of the message.
@@ -139,13 +176,10 @@
      */
     Lang.prototype.get = function(key, replacements, locale) {
         if (!this.has(key, locale)) {
-            return key;
+            return this._handleMissingKey(key, replacements, locale);
         }
 
         var message = this._getMessage(key, locale);
-        if (message === null) {
-            return key;
-        }
 
         // Copy arrays and objects, so the messages source can't be changed by accident
         if (typeof message !== 'string') {
@@ -235,7 +269,7 @@
 
         // Message to get the plural or singular, replacements are applied after choosing the form
         var found = this.has(key, locale);
-        var message = this.get(key, undefined, locale);
+        var message = this.get(key, found ? undefined : replacements, locale);
 
         // Check if message is a string, arrays and objects have no plural forms
         if (typeof message !== 'string') {

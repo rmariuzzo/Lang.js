@@ -12,11 +12,9 @@
 
 ## Installation
 
-Different installation methods:
-
- - NPM: `npm install lang.js`
- - Bower: `bower install lang.js`
- - Manually: [Download latest release](https://github.com/rmariuzzo/Lang.js/releases/latest)
+```bash
+npm install lang.js
+```
 
 <br>
 <br>

@@ -40,4 +40,12 @@ describe('The lang.transChoice() method', function () {
         }));
     });
 
+    it('should use the given locale', function () {
+        lang = new Lang({
+            messages: { 'en.home': { apples: 'one|many' }, 'fr.home': { apples: 'une|plusieurs' } },
+            locale: 'en'
+        });
+        expect(lang.transChoice('home.apples', 0, {}, 'fr')).toBe('une');
+        expect(lang.transChoice('home.apples', 2, {}, 'fr')).toBe('plusieurs');
+    });
 });

@@ -1,7 +1,7 @@
 /*!
  *  Lang.js for Laravel localization in JavaScript.
  *
- *  @version 1.1.11
+ *  @version 1.1.12
  *  @license MIT https://github.com/rmariuzzo/Lang.js/blob/master/LICENSE
  *  @site    https://github.com/rmariuzzo/Lang.js
  *  @author  Rubens Mariuzzo <rubens@mariuzzo.com>
@@ -221,8 +221,10 @@
             }
         }
 
+        locale = locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
-        //Check if pluralForm exists
+
+        // Use the first form if the message doesn't have the expected one
         if (messageParts.length > pluralForm) {
             return messageParts[pluralForm];
         }
@@ -276,6 +278,7 @@
      */
     Lang.prototype._getMessage = function(key, locale) {
         locale = locale || this.getLocale();
+        
         key = this._parseKey(key, locale);
 
         // Ensure message source exists.
@@ -286,14 +289,9 @@
         // Get message from default locale.
         var message = this.messages[key.source];
         var entries = key.entries.slice();
-        var subKey = '';
-        while (entries.length && message !== undefined) {
-            var subKey = !subKey ? entries.shift() : subKey.concat('.', entries.shift());
-            if (message[subKey] !== undefined) {
-                message = message[subKey]
-                subKey = '';
-            }
-        }
+        var subKey = entries.join('.');
+        message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
+
 
         // Get message from fallback locale.
         if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
@@ -314,6 +312,45 @@
         }
 
         return message;
+    };
+
+    Lang.prototype._getValueInKey = function(obj, str) {
+        // If the full key exists just return the value
+        if (typeof obj[str] === 'string') {
+            return obj[str]
+        }
+
+        str = str.replace(/\[(\w+)\]/g, '.$1'); // convert indexes to properties
+        str = str.replace(/^\./, '');           // strip a leading dot
+
+        var parts = str.split('.');
+
+        for (var i = 0, n = parts.length; i < n; ++i) {
+            var currentKey = parts.slice(0, i + 1).join('.');
+            var restOfTheKey = parts.slice(i + 1, parts.length).join('.')
+            
+            if (obj[currentKey]) {
+                return this._getValueInKey(obj[currentKey], restOfTheKey)
+            }
+        }
+
+        return obj;
+    };
+
+    /**
+     * Return the locale to be used between default and fallback.
+     * @param {String} key
+     * @return {String}
+     */
+    Lang.prototype._getLocale = function(key) {
+        key = this._parseKey(key, this.locale)
+        if (this.messages[key.source]) {
+            return this.locale;
+        }
+        if (this.messages[key.sourceFallback]) {
+            return this.fallback;
+        }
+        return null;
     };
 
     /**
@@ -457,10 +494,10 @@
      * Copyright (c) 2005-2010 Zend Technologies USA Inc. (http://www.zend.com)
      *
      * @param {Number} count
+     * @param {String} locale
      * @return {Number}
      */
     Lang.prototype._getPluralForm = function(count, locale) {
-        locale = locale || this.getLocale();
         switch (locale) {
             case 'az':
             case 'bo':
@@ -651,10 +688,7 @@
                                     : 5))));
 
             default:
-                //By default supports two plural forms
-                return (count == 1)
-                    ? 0
-                    : 1;
+                return 0;
         }
     };
 

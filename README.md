@@ -1,6 +1,6 @@
 ![Lang.js – Localization library written in JavaScript highly inspired on Laravel's Lang.](banner.png)
 
-[![Build Status](https://travis-ci.org/rmariuzzo/Lang.js.svg)](https://travis-ci.org/rmariuzzo/Lang.js)
+[![Tests](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml/badge.svg)](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml)
 ![Laravel 5.5](https://img.shields.io/badge/Laravel-5.5-f4645f.svg)
 ![Laravel 5.0](https://img.shields.io/badge/Laravel-5.0-f4645f.svg)
 ![NPM Montly Downloads](https://img.shields.io/npm/dm/lang.js.svg)

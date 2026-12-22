@@ -5,12 +5,9 @@
   "main": "src/lang.js",
   "types": "index.d.ts",
   "scripts": {
-    "test": "jasmine-node test/spec/",
-    "test:watch": "jasmine-node test/spec/ --color --autotest --watch src/",
-    "minify": "uglifyjs src/lang.js --output dist/lang.min.js --comments --verbose",
-    "jshint": "npm run jshint:src && npm run jshint:test",
-    "jshint:src": "jshint src/",
-    "jshint:test": "jshint test/",
+    "test": "jasmine \"test/spec/**/*_spec.js\"",
+    "test:watch": "node --watch node_modules/jasmine/bin/jasmine.js \"test/spec/**/*_spec.js\"",
+    "minify": "uglifyjs src/lang.js --output dist/lang.min.js --comments",
     "build": "npm run test && npm run minify"
   },
   "repository": {
@@ -23,9 +20,7 @@
     "url": "https://github.com/rmariuzzo/Lang.js/issues"
   },
   "devDependencies": {
-    "jasmine-node": "~1.14.3",
-    "jshint": "^2.8.0",
-    "rewire": "^2.5.2",
-    "uglify-js": "^2.4.24"
+    "jasmine": "^7.1.0",
+    "uglify-js": "^3.19.3"
   }
 }

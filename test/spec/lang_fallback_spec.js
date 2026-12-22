@@ -58,4 +58,34 @@ describe('The lang\'s fallback locale feature', function() {
             lang.get('greetings.hello');
         }).not.toThrow();
     });
+
+    it('should return an empty message from the fallback locale', function() {
+        lang = new Lang({
+            messages: { 'en.button': { tooltip: '', nested: { tooltip: '' } } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('button.tooltip')).toBe('');
+        expect(lang.get('button.nested.tooltip')).toBe('');
+        expect(lang.has('button.tooltip')).toBe(true);
+    });
+
+    it('should prioritize dotted keys in the fallback locale', function() {
+        lang = new Lang({
+            messages: { 'en.book': { 'btn': 'Book Now', 'btn.finish': 'Finish Booking' } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('book.btn')).toBe('Book Now');
+        expect(lang.get('book.btn.finish')).toBe('Finish Booking');
+    });
+
+    it('should not throw when a parent key is null in the fallback locale', function() {
+        lang = new Lang({
+            messages: { 'en.button': { tooltip: null } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('button.tooltip.text')).toBe('button.tooltip.text');
+    });
 });

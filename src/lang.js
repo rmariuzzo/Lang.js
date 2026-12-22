@@ -1,7 +1,7 @@
 /*!
  *  Lang.js for Laravel localization in JavaScript.
  *
- *  @version 1.1.5
+ *  @version 1.1.12
  *  @license MIT https://github.com/rmariuzzo/Lang.js/blob/master/LICENSE
  *  @site    https://github.com/rmariuzzo/Lang.js
  *  @author  Rubens Mariuzzo <rubens@mariuzzo.com>
@@ -33,15 +33,15 @@
     function convertNumber(str) {
         if (str === '-Inf') {
             return -Infinity;
-        } else if (str === '+Inf' || str === 'Inf') {
+        } else if (str === '+Inf' || str === 'Inf' || str === '*') {
             return Infinity;
         }
         return parseInt(str, 10);
     }
 
     // Derived from: https://github.com/symfony/translation/blob/460390765eb7bb9338a4a323b8a4e815a47541ba/Interval.php
-    var intervalRegexp = /^({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\-?\d+(\.\d+)?)\s*([\[\]])$/;
-    var anyIntervalRegexp = /({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\-?\d+(\.\d+)?)\s*([\[\]])/;
+    var intervalRegexp = /^({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\*|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\*|\-?\d+(\.\d+)?)\s*([\[\]])$/;
+    var anyIntervalRegexp = /({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\*|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\*|\-?\d+(\.\d+)?)\s*([\[\]])/;
 
     // Default options //
 
@@ -56,7 +56,7 @@
         this.locale = options.locale || inferLocale() || defaults.locale;
         this.fallback = options.fallback;
         this.messages = options.messages;
-        this.messageFallback = options.messageFallback;
+        this.missingKeyHandler = options.missingKeyHandler;
     };
 
     // Methods //
@@ -78,7 +78,7 @@
      * @return {string} The current locale.
      */
     Lang.prototype.getLocale = function() {
-        return this.locale || options.fallback;
+        return this.locale || this.fallback;
     };
 
     /**
@@ -113,23 +113,39 @@
     };
 
     /**
-     * Get the message fallback closure.
+     * Set the function to call when a message is not found.
      *
-     * @return closure|null
-     */
-    Lang.prototype.getMessageFallback = function() {
-        return this.messageFallback;
-    };
-
-    /**
-     * Set the message fallback closure.
-     *
-     * @param messageFallback {string} The messageFallback closure.
+     * @param handler {function} Receives the key, replacements, locale and fallback. If it returns a string,
+     *                           that is used instead of the key.
      *
      * @return void
      */
-    Lang.prototype.setMessageFallback = function(messageFallback) {
-        this.messageFallback = messageFallback;
+    Lang.prototype.handleMissingKeysUsing = function(handler) {
+        this.missingKeyHandler = handler;
+    };
+
+    /**
+     * Calls the missing key handler, if any.
+     *
+     * @param key {string} The key that was not found.
+     * @param replacements {object} The replacements given for the message.
+     * @param locale {string} The locale given, if any.
+     *
+     * @return {string} The string returned by the handler, otherwise the given key.
+     */
+    Lang.prototype._handleMissingKey = function(key, replacements, locale) {
+        // Keys that are missing inside the handler are ignored to prevent infinite loops.
+        if (typeof this.missingKeyHandler !== 'function' || typeof key !== 'string' || this._handlingMissingKey) {
+            return key;
+        }
+
+        this._handlingMissingKey = true;
+        try {
+            var result = this.missingKeyHandler(key, replacements || {}, locale || this.getLocale(), this.getFallback());
+            return typeof result === 'string' ? result : key;
+        } finally {
+            this._handlingMissingKey = false;
+        }
     };
 
     /**
@@ -158,14 +174,11 @@
      * @return {string} The translation message, if not found the given key.
      */
     Lang.prototype.get = function(key, replacements, locale) {
-        if (!this.has(key)) {
-            return this.printKey(key);
+        if (!this.has(key, locale)) {
+            return this._handleMissingKey(key, replacements, locale);
         }
 
         var message = this._getMessage(key, locale);
-        if (message === null) {
-            return this.printKey(key);
-        }
 
         if (replacements) {
             message = this._applyReplacements(message, replacements);
@@ -173,21 +186,6 @@
 
         return message;
     };
-
-    /**
-     * Call message fallback and return key
-     * 
-     * @param key {string} The key of the message.
-     *
-     * @return {string} The given key.
-     */
-    Lang.prototype.printKey = function(key){
-    	if(this.messageFallback !== undefined) {
-    		this.messageFallback(key);
-    	}
-
-    	return key;
-    }
 
     /**
      * This method act as an alias to get() method.
@@ -220,13 +218,21 @@
         // The count must be replaced if found in the message
         replacements.count = number;
 
-        // Message to get the plural or singular
-        var message = this.get(key, replacements, locale);
+        // Message to get the plural or singular, replacements are applied after choosing the form
+        var found = this.has(key, locale);
+        var message = this.get(key, found ? undefined : replacements, locale);
 
         // Check if message is not null or undefined
         if (message === null || message === undefined) {
             return message;
         }
+
+        var self = this;
+        var replace = function(text) {
+            return found && typeof text === 'string'
+                ? self._applyReplacements(text, replacements)
+                : text;
+        };
 
         // Separate the plural from the singular, if any
         var messageParts = message.split('|');
@@ -246,20 +252,21 @@
 
         // Check if there's only one message
         if (messageParts.length === 1) {
-            // Nothing to do here
-            return message;
+            return replace(message);
         }
 
         // Check the explicit rules
         for (var j = 0; j < explicitRules.length; j++) {
             if (this._testInterval(number, explicitRules[j])) {
-                return messageParts[j];
+                return replace(messageParts[j]);
             }
         }
 
-        var pluralForm = this._getPluralForm(number);
+        locale = locale || this._getLocale(key);
+        var pluralForm = this._getPluralForm(number, locale);
 
-        return messageParts[pluralForm];
+        // Use the first form if the message doesn't have the expected one
+        return replace(messageParts.length > pluralForm ? messageParts[pluralForm] : messageParts[0]);
     };
 
     /**
@@ -268,11 +275,12 @@
      * @param key {string} The key of the message.
      * @param count {number} The number of elements.
      * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message according to an integer value.
      */
-    Lang.prototype.transChoice = function(key, count, replacements) {
-        return this.choice(key, count, replacements);
+    Lang.prototype.transChoice = function(key, count, replacements, locale) {
+        return this.choice(key, count, replacements, locale);
     };
 
     /**
@@ -307,7 +315,13 @@
      */
     Lang.prototype._getMessage = function(key, locale) {
         locale = locale || this.getLocale();
+        
         key = this._parseKey(key, locale);
+
+        // Without a valid locale there is no message to look for.
+        if (key === null) {
+            return null;
+        }
 
         // Ensure message source exists.
         if (this.messages[key.source] === undefined && this.messages[key.sourceFallback] === undefined) {
@@ -316,16 +330,13 @@
 
         // Get message from default locale.
         var message = this.messages[key.source];
-        var entries = key.entries.slice();
-        while (entries.length && (message = message[entries.shift()]))
-        ;
+        var subKey = key.entries.join('.');
+        message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
+
 
         // Get message from fallback locale.
         if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
-            message = this.messages[key.sourceFallback];
-            entries = key.entries.slice();
-            while (entries.length && (message = message[entries.shift()]))
-            ;
+            message = this._getValueInKey(this.messages[key.sourceFallback], subKey);
         }
 
         if (typeof message !== 'string') {
@@ -333,6 +344,81 @@
         }
 
         return message;
+    };
+
+    Lang.prototype._getValueInKey = function(obj, str) {
+        // If the full key exists just return the value
+        if (typeof obj[str] === 'string') {
+            return obj[str]
+        }
+
+        str = str.replace(/\[(\w+)\]/g, '.$1'); // convert indexes to properties
+        str = str.replace(/^\./, '');           // strip a leading dot
+
+        var parts = str.split('.');
+
+        for (var i = 0, n = parts.length; i < n; ++i) {
+            var currentKey = parts.slice(0, i + 1).join('.');
+            var restOfTheKey = parts.slice(i + 1, parts.length).join('.')
+            
+            if (obj[currentKey]) {
+                return this._getValueInKey(obj[currentKey], restOfTheKey)
+            }
+        }
+
+        return obj;
+    };
+
+    /**
+     * Return the locale to be used between default and fallback.
+     * @param {String} key
+     * @return {String}
+     */
+    Lang.prototype._getLocale = function(key) {
+        var locale = this.getLocale();
+        key = this._parseKey(key, locale);
+        if (key === null || !this.messages) {
+            return null;
+        }
+        if (this.messages[key.source]) {
+            return locale;
+        }
+        if (this.messages[key.sourceFallback]) {
+            return this.fallback;
+        }
+        return null;
+    };
+
+    /**
+     * Find a message in a translation tree using both dotted keys and regular ones
+     *
+     * @param pathSegments {array} An array of path segments such as ['family', 'father']
+     * @param tree {object} The translation tree
+     */
+    Lang.prototype._findMessageInTree = function(pathSegments, tree) {
+        while (pathSegments.length && tree !== undefined) {
+            var dottedKey = pathSegments.join('.');
+            if (tree[dottedKey]) {
+                tree = tree[dottedKey];
+                break;
+            }
+
+            tree = tree[pathSegments.shift()]
+        }
+
+        return tree;
+    };
+
+    /**
+     * Sort replacement keys by length in descending order.
+     *
+     * @param a {string} Replacement key
+     * @param b {string} Sibling replacement key
+     * @return {number}
+     * @private
+     */
+    Lang.prototype._sortReplacementKeys = function(a, b) {
+        return b.length - a.length;
     };
 
     /**
@@ -344,9 +430,30 @@
      * @return {string} The string message with replacements applied.
      */
     Lang.prototype._applyReplacements = function(message, replacements) {
-        for (var replace in replacements) {
-            message = message.split(':' + replace).join(replacements[replace]);
-        }
+        var keys = Object.keys(replacements).sort(this._sortReplacementKeys);
+
+        keys.forEach(function(replace) {
+            message = message.replace(new RegExp(':' + replace, 'gi'), function (match) {
+                var value = replacements[replace];
+
+                // Capitalize all characters.
+                var allCaps = match === match.toUpperCase();
+                if (allCaps) {
+                    return String(value).toUpperCase();
+                }
+
+                // Capitalize first letter.
+                var firstCap = match === match.replace(/\w/i, function(letter) {
+                    return letter.toUpperCase();
+                });
+                if (firstCap) {
+                    value = String(value);
+                    return value.charAt(0).toUpperCase() + value.slice(1);
+                }
+
+                return value;
+            })
+        });
         return message;
     };
 
@@ -385,7 +492,7 @@
 
         var matches = interval.match(intervalRegexp);
         if (!matches) {
-            throw new 'Invalid interval: ' + interval;
+            throw 'Invalid interval: ' + interval;
         }
 
         if (matches[2]) {
@@ -403,6 +510,9 @@
 
             var leftDelimiter = matches[1];
             var leftNumber = convertNumber(matches[2]);
+            if (leftNumber === Infinity) {
+                leftNumber = -Infinity;
+            }
             var rightNumber = convertNumber(matches[3]);
             var rightDelimiter = matches[4];
 
@@ -421,10 +531,12 @@
      * Copyright (c) 2005-2010 Zend Technologies USA Inc. (http://www.zend.com)
      *
      * @param {Number} count
+     * @param {String} locale
      * @return {Number}
      */
-    Lang.prototype._getPluralForm = function(count) {
-        switch (this.locale) {
+    Lang.prototype._getPluralForm = function(count, locale) {
+        // Regional locales use the plural rules of their language: en_US and en-US are the same as en.
+        switch (typeof locale === 'string' ? locale.split(/[-_]/)[0] : locale) {
             case 'az':
             case 'bo':
             case 'dz':

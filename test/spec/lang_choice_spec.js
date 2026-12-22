@@ -58,6 +58,7 @@ describe('The lang.choice() method', function () {
                 'set': '{0} a|{1} :count b|[2,Inf] :count c',
                 'range': '[0,10] a| [11,20] b|[21,30] c',
                 'infinity': '[-Inf,-1] :count Negative|[0,+Inf] :count Positive',
+                'infinityStar': '[*,-1] :count Negative|[0,*] :count Positive',
             }
         });
         expect(lang.choice('test.set', 0)).toBe('a');
@@ -70,6 +71,10 @@ describe('The lang.choice() method', function () {
         expect(lang.choice('test.infinity', -5)).toBe('-5 Negative');
         expect(lang.choice('test.infinity', 5)).toBe('5 Positive');
         expect(lang.choice('test.infinity', Infinity)).toBe('Infinity Positive');
+        expect(lang.choice('test.infinityStar', -Infinity)).toBe('-Infinity Negative');
+        expect(lang.choice('test.infinityStar', -5)).toBe('-5 Negative');
+        expect(lang.choice('test.infinityStar', 5)).toBe('5 Positive');
+        expect(lang.choice('test.infinityStar', Infinity)).toBe('Infinity Positive');
     });
 
     it('should return the expected message with replacements', function () {
@@ -84,4 +89,61 @@ describe('The lang.choice() method', function () {
         expect(lang.choice('messages.home', 1, {}, 'es')).toBe('Inicio');
     });
 
+    it('should return the expected message using the fallback language', function() {
+        lang.setMessages({
+            'en.test': {
+                'box': ':count box|:count boxes'
+            }
+        });
+        lang.setFallback('en');
+        lang.setLocale('pl');
+        expect(lang.choice('test.box', 1)).toBe('1 box');
+        expect(lang.choice('test.box', 2)).toBe('2 boxes');
+        expect(lang.choice('test.box', 10)).toBe('10 boxes');
+    });
+
+    it('should return the first form when the expected one is missing', function () {
+        lang = new Lang({ messages: { 'ru.home': { apples: 'one|many' } }, locale: 'ru' });
+        expect(lang.choice('home.apples', 5)).toBe('one');
+    });
+
+    it('should choose the plural form before applying replacements', function () {
+        lang = new Lang({
+            messages: {
+                'en.home': {
+                    greeting: '{0} Hello :name|[1,*] Hello :name, you have :count unread messages',
+                    items: ':name has one item|:name has :count items'
+                }
+            }
+        });
+        expect(lang.choice('home.greeting', 0, { name: 'Alex | Moi' })).toBe('Hello Alex | Moi');
+        expect(lang.choice('home.greeting', 3, { name: 'Alex | Moi' })).toBe('Hello Alex | Moi, you have 3 unread messages');
+        expect(lang.choice('home.items', 2, { name: 'a|b' })).toBe('a|b has 2 items');
+    });
+
+    it('should not apply replacements to a key that is not found', function () {
+        expect(lang.choice('foo.:count', 1)).toBe('foo.:count');
+    });
+
+    it('should use the plural rules of the language for regional locales', function () {
+        ['en_us', 'en_US', 'en-US', 'pt_BR'].forEach(function (locale) {
+            var messages = {};
+            messages[locale + '.home'] = { apples: 'one|many' };
+            lang = new Lang({ messages: messages, locale: locale });
+            expect(lang.choice('home.apples', 1)).toBe('one');
+            expect(lang.choice('home.apples', 2)).toBe('many');
+        });
+    });
+
+    it('should use the fallback when the locale is not defined', function () {
+        lang.setFallback('en');
+        lang.setLocale(undefined);
+        expect(lang.choice('messages.plural', 10)).toBe('a million apples');
+    });
+
+    it('should capitalize numeric replacements', function () {
+        lang = new Lang({ messages: { 'en.home': { items: ':Count item|:COUNT items' } } });
+        expect(lang.choice('home.items', 1)).toBe('1 item');
+        expect(lang.choice('home.items', 2)).toBe('2 items');
+    });
 });

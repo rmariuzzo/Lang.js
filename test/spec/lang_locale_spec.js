@@ -1,4 +1,3 @@
-var rewire = require('rewire');
 var util = require('util');
 var Lang = require('../../src/lang');
 var messages = require('../fixture/messages');
@@ -39,16 +38,23 @@ describe('The Lang\'s locale methods', function() {
     });
 
     it('should return the locale defined in HTML\'s lang attribute', function() {
-        var document = {
+        global.document = {
             documentElement: {
                 lang: 'fr'
             }
         };
-        var Lang = rewire('../../src/lang');
-        var revert = Lang.__set__('document', document);
-        lang = new Lang({messages: messages});
-        expect(lang.getLocale()).toBe(document.documentElement.lang);
-        revert();
+        try {
+            lang = new Lang({messages: messages});
+            expect(lang.getLocale()).toBe('fr');
+        } finally {
+            delete global.document;
+        }
     });
 
+    it('should not throw when the locale is not defined and there is no fallback', function() {
+        lang.setLocale(undefined);
+        expect(lang.get('messages.home')).toBe('messages.home');
+        expect(lang.has('messages.home')).toBe(false);
+        expect(lang.choice('messages.plural', 1)).toBe('messages.plural');
+    });
 });

@@ -26,13 +26,6 @@ describe('The lang.get() method', function () {
         expect(lang.get(null)).toBe(null);
     });
 
-    it('should call massage fallback closure and return the passed key when not found', function () {
-        var test = '';
-        lang.setMessageFallback(function(key){ test = key });
-        expect(lang.get('foo.bar')).toBe('foo.bar');
-        expect(test).toBe('foo.bar');
-    });
-
     it('should return the expected message', function () {
         expect(lang.get('messages.home')).toBe('Home');
     });
@@ -57,5 +50,88 @@ describe('The lang.get() method', function () {
     it('should return the expected message with changed locale', function() {
         expect(lang.get('messages.home')).toBe('Home');
         expect(lang.get('messages.home', {}, 'es')).toBe('Inicio');
+    });
+
+    it('should capitalize the replacement key', function () {
+        expect(lang.get('validation.accepted_first_cap', {
+            'attribute': 'foo'
+        })).toBe('The Foo must be accepted.');
+        expect(lang.get('validation.accepted_all_caps', {
+            'attribute': 'foo'
+        })).toBe('The FOO must be accepted.');
+    });
+
+    it('should return the expected message from a nested directory', function() {
+        expect(lang.get('forum/thread.viewAllThreads')).toBe('View all threads');
+    });
+
+    it('should return the expected message if the key has a dot', function() {
+        expect(lang.get('messages.dot.in.key')).toBe('Dot In Key');
+    });
+
+    it('should prioritize the dot in key', function() {
+        expect(lang.get('messages.with_parent.dot.in.key')).toBe('Dot In Key With a Parent Key');
+    });
+
+    it('should return the expected message if the key is nested and has a dot', function() {
+        expect(lang.get('messages.dotInKey.dot.in.key')).toBe('Dot In Key Nested Simple');
+        expect(lang.get('messages.dot.in.key2.nested.dot.in.key2.nested')).toBe('Dot In Key Nested Tricky');
+    });
+
+    it('should return an empty string', function() {
+        expect(lang.get('messages.empty')).toBe('');
+    });
+
+    it('should return the expected message when keys has equal prefix', function() {
+        expect(lang.get('unique.samePrefixKeys', {
+            items: 5,
+            itemsPapayas: 3,
+            itemsMangoes: 2
+        })).toBe('Your order contains 5 items with 3 papayas and 2 mangoes');
+    });
+
+    it('should call the missing key handler and return the passed key when not found', function () {
+        var calls = [];
+        lang.setFallback('es');
+        lang.handleMissingKeysUsing(function () {
+            calls.push(Array.prototype.slice.call(arguments));
+        });
+        expect(lang.get('foo.bar')).toBe('foo.bar');
+        expect(lang.get('foo.bar', { a: 'b' }, 'fr')).toBe('foo.bar');
+        expect(calls).toEqual([
+            ['foo.bar', {}, 'en', 'es'],
+            ['foo.bar', { a: 'b' }, 'fr', 'es']
+        ]);
+    });
+
+    it('should return the string returned by the missing key handler', function () {
+        lang = new Lang({
+            messages: messages,
+            missingKeyHandler: function (key) { return 'Missing: ' + key; }
+        });
+        expect(lang.get('foo.bar')).toBe('Missing: foo.bar');
+        expect(lang.choice('foo.bar', 2)).toBe('Missing: foo.bar');
+    });
+
+    it('should call the missing key handler only once per missing message', function () {
+        var calls = 0;
+        lang.handleMissingKeysUsing(function (key) {
+            calls++;
+            lang.get('also.missing');
+        });
+        lang.get('messages.home');
+        lang.has('foo.bar');
+        expect(calls).toBe(0);
+        lang.get('foo.bar');
+        lang.choice('foo.bar', 1);
+        expect(calls).toBe(2);
+    });
+
+    it('should keep working after the missing key handler throws', function () {
+        lang.handleMissingKeysUsing(function (key) { throw new Error(key); });
+        expect(function () { lang.get('foo.bar'); }).toThrowError('foo.bar');
+        expect(function () { lang.get('foo.bar'); }).toThrowError('foo.bar');
+        lang.handleMissingKeysUsing(null);
+        expect(lang.get('foo.bar')).toBe('foo.bar');
     });
 });

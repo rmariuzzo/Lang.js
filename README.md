@@ -1,26 +1,30 @@
-# Lang.js
+![Lang.js – Localization library written in JavaScript highly inspired on Laravel's Lang.](banner.png)
 
-[![Build Status](https://travis-ci.org/rmariuzzo/Lang.js.svg)](https://travis-ci.org/rmariuzzo/Lang.js)
+[![Tests](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml/badge.svg)](https://github.com/rmariuzzo/Lang.js/actions/workflows/tests.yml)
+![Laravel 5.5](https://img.shields.io/badge/Laravel-5.5-f4645f.svg)
 ![Laravel 5.0](https://img.shields.io/badge/Laravel-5.0-f4645f.svg)
-![Laravel 5.1](https://img.shields.io/badge/Laravel-5.1-f4645f.svg)
-![Laravel 5.2](https://img.shields.io/badge/Laravel-5.2-f4645f.svg)
-![Laravel 5.3](https://img.shields.io/badge/Laravel-5.3-f4645f.svg)
 ![NPM Montly Downloads](https://img.shields.io/npm/dm/lang.js.svg)
-![NPM package](https://img.shields.io/badge/NPM-%E2%9C%93-cb3837.svg)
-![Bower package](https://img.shields.io/badge/bower-%E2%9C%93-FFCC2F.svg)
 [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/rmariuzzo/Lang.js/master/LICENSE)
 
-Localization library written in JavaScript highly inspired on Laravel's Lang.
-
- > 💁 **Heads up!** This repository host the JavaScript library used for [Laravel JS Localization](https://github.com/rmariuzzo/Laravel-JS-Localization). If you are already using Laravel JS Localization you don't need to use this too as it come automatically bundled.
+<br>
+<br>
+<br>
 
 ## Installation
 
-Different installation methods:
+```bash
+npm install lang.js
+```
 
- - Bower: `bower install lang.js`
- - NPM: `npm install lang.js`
- - Manually: [Download latest release](https://github.com/rmariuzzo/Lang.js/releases/latest)
+<br>
+<br>
+<br>
+
+[![Are you interested in the next version?](.github/next-version.svg)](https://github.com/rmariuzzo/Lang.js/tree/next)
+
+<br>
+<br>
+<br>
 
 ## Documentation
 
@@ -189,6 +193,16 @@ lang.get('greetings.hello');
 // > "greetings.hello"
 ```
 
+Get a translation file from a nested directory
+
+```js
+Lang.get('forum/thread.hello');
+// > "Hello"
+
+Lang.get('forum/thread.hello', {}, 'es');
+// > "Hola"
+```
+
 #### `trans`
 
 This method act as an alias of [`get()`](#get).
@@ -203,7 +217,7 @@ var lang = new Lang({
         'en.fruits': {
             'apple': 'apple|apples'
         },
-        'es.greetings': {
+        'es.fruits': {
             'apple': 'manzana|manzanas'
         }
     }
@@ -218,11 +232,40 @@ lang.choice('fruits.apple', 4);
 lang.choice('fruits.apple', 4, {}, 'es');
 // > "manzanas"
 ```
+You may even create more complex pluralization rules which specify translation strings for multiple number ranges:
+
+```js
+var lang = new Lang({
+    messages: {
+        'en.fruits': {
+            'apple': '{0} There are none|[1,19] There are some|[20,*] There are many'
+        }
+    }
+});
+
+lang.choice('fruits.apple', 0);   
+// > "There are none"
+
+lang.choice('fruits.apple', 1);   
+// > "There are some"
+
+lang.choice('fruits.apple', 3);   
+// > "There are some"
+
+lang.choice('fruits.apple', 20);   
+// > "There are many"
+
+lang.choice('fruits.apple', 22);   
+// > "There are many
+```
 
 #### `transChoice`
 
 This method act as an alias of [`choice()`](#choice).
 
+<br>
+<br>
+<br>
 
 ## Development
 
@@ -231,6 +274,10 @@ This method act as an alias of [`choice()`](#choice).
  3. Submit a PR to be merge into develop branch.
 
 **[Get help!](https://gitter.im/rmariuzzo/Lang.js)**
+
+<br>
+<br>
+<br>
 
 ## Testing
 

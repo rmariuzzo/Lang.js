@@ -146,4 +146,16 @@ describe('The lang.choice() method', function () {
         expect(lang.choice('home.items', 1)).toBe('1 item');
         expect(lang.choice('home.items', 2)).toBe('2 items');
     });
+
+    it('should support translation strings as keys', function () {
+        lang = new Lang({
+            messages: { 'es': { ':count apples': 'una manzana|:count manzanas' } },
+            locale: 'es'
+        });
+        expect(lang.choice(':count apples', 1)).toBe('una manzana');
+        expect(lang.choice(':count apples', 3)).toBe('3 manzanas');
+        lang.setLocale('fr');
+        lang.setFallback('es');
+        expect(lang.choice(':count apples', 3)).toBe('3 manzanas');
+    });
 });

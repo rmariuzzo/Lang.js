@@ -331,27 +331,27 @@
     Lang.prototype._getMessage = function(key, locale) {
         locale = locale || this.getLocale();
         
-        key = this._parseKey(key, locale);
+        var parsedKey = this._parseKey(key, locale);
 
         // Without a valid locale there is no message to look for.
-        if (key === null) {
+        if (parsedKey === null) {
             return null;
         }
 
-        // Ensure message source exists.
-        if (this.messages[key.source] === undefined && this.messages[key.sourceFallback] === undefined) {
-            return null;
+        var subKey = parsedKey.entries.join('.');
+
+        // Get message from default locale, translation strings used as keys go first.
+        var message = this._getRootMessage(key, locale);
+        if (message === null && this.messages[parsedKey.source] !== undefined) {
+            message = this._getValueInKey(this.messages[parsedKey.source], subKey);
         }
-
-        // Get message from default locale.
-        var message = this.messages[key.source];
-        var subKey = key.entries.join('.');
-        message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
-
 
         // Get message from fallback locale.
-        if (!this._isMessage(message) && this.messages[key.sourceFallback]) {
-            message = this._getValueInKey(this.messages[key.sourceFallback], subKey);
+        if (!this._isMessage(message)) {
+            message = this._getRootMessage(key, this.getFallback());
+        }
+        if (!this._isMessage(message) && this.messages[parsedKey.sourceFallback]) {
+            message = this._getValueInKey(this.messages[parsedKey.sourceFallback], subKey);
         }
 
         if (!this._isMessage(message)) {
@@ -359,6 +359,20 @@
         }
 
         return message;
+    };
+
+    /**
+     * Returns a message defined at the root of a locale, where translation strings are used as keys.
+     * See: https://laravel.com/docs/localization#using-translation-strings-as-keys
+     *
+     * @param key {string} The key of the message.
+     * @param locale {string} The locale of the message
+     *
+     * @return {string} The translation message, null if not found.
+     */
+    Lang.prototype._getRootMessage = function(key, locale) {
+        var messages = this.messages[locale];
+        return messages && typeof messages[key] === 'string' ? messages[key] : null;
     };
 
     /**
@@ -430,14 +444,14 @@
      */
     Lang.prototype._getLocale = function(key) {
         var locale = this.getLocale();
-        key = this._parseKey(key, locale);
-        if (key === null || !this.messages) {
+        var parsedKey = this._parseKey(key, locale);
+        if (parsedKey === null || !this.messages) {
             return null;
         }
-        if (this.messages[key.source]) {
+        if (this._getRootMessage(key, locale) !== null || this.messages[parsedKey.source]) {
             return locale;
         }
-        if (this.messages[key.sourceFallback]) {
+        if (this._getRootMessage(key, this.fallback) !== null || this.messages[parsedKey.sourceFallback]) {
             return this.fallback;
         }
         return null;

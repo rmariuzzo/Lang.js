@@ -102,4 +102,8 @@ describe('The lang.choice() method', function () {
         expect(lang.choice('test.box', 10)).toBe('10 boxes');
     });
 
+    it('should return the first form when the expected one is missing', function () {
+        lang = new Lang({ messages: { 'ru.home': { apples: 'one|many' } }, locale: 'ru' });
+        expect(lang.choice('home.apples', 5)).toBe('one');
+    });
 });

@@ -26,6 +26,6 @@ declare module 'lang.js' {
         get(key: string, replacements?: Replacements, locale?: string): string;
         trans(key: string, replacements?: Replacements): string;
         choice(key: string, number: number, replacements?: Replacements, locale?: string): string;
-        transChoice(key: string, count: number, replacements?: Replacements): string;
+        transChoice(key: string, count: number, replacements?: Replacements, locale?: string): string;
     }
 }

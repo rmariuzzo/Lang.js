@@ -224,7 +224,12 @@
         locale = locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
 
-        return messageParts[pluralForm];
+        // Use the first form if the message doesn't have the expected one
+        if (messageParts.length > pluralForm) {
+            return messageParts[pluralForm];
+        }
+
+        return messageParts[0];
     };
 
     /**
@@ -233,11 +238,12 @@
      * @param key {string} The key of the message.
      * @param count {number} The number of elements.
      * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message according to an integer value.
      */
-    Lang.prototype.transChoice = function(key, count, replacements) {
-        return this.choice(key, count, replacements);
+    Lang.prototype.transChoice = function(key, count, replacements, locale) {
+        return this.choice(key, count, replacements, locale);
     };
 
     /**

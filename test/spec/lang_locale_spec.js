@@ -51,4 +51,10 @@ describe('The Lang\'s locale methods', function() {
         }
     });
 
+    it('should not throw when the locale is not defined and there is no fallback', function() {
+        lang.setLocale(undefined);
+        expect(lang.get('messages.home')).toBe('messages.home');
+        expect(lang.has('messages.home')).toBe(false);
+        expect(lang.choice('messages.plural', 1)).toBe('messages.plural');
+    });
 });

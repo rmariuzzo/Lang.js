@@ -184,13 +184,21 @@
         // The count must be replaced if found in the message
         replacements.count = number;
 
-        // Message to get the plural or singular
-        var message = this.get(key, replacements, locale);
+        // Message to get the plural or singular, replacements are applied after choosing the form
+        var found = this.has(key, locale);
+        var message = this.get(key, undefined, locale);
 
         // Check if message is not null or undefined
         if (message === null || message === undefined) {
             return message;
         }
+
+        var self = this;
+        var replace = function(text) {
+            return found && typeof text === 'string'
+                ? self._applyReplacements(text, replacements)
+                : text;
+        };
 
         // Separate the plural from the singular, if any
         var messageParts = message.split('|');
@@ -210,21 +218,20 @@
 
         // Check if there's only one message
         if (messageParts.length === 1) {
-            // Nothing to do here
-            return message;
+            return replace(message);
         }
 
         // Check the explicit rules
         for (var j = 0; j < explicitRules.length; j++) {
             if (this._testInterval(number, explicitRules[j])) {
-                return messageParts[j];
+                return replace(messageParts[j]);
             }
         }
 
         locale = locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
 
-        return messageParts[pluralForm];
+        return replace(messageParts[pluralForm]);
     };
 
     /**
@@ -274,6 +281,11 @@
         locale = locale || this.getLocale();
         
         key = this._parseKey(key, locale);
+
+        // Without a valid locale there is no message to look for.
+        if (key === null) {
+            return null;
+        }
 
         // Ensure message source exists.
         if (this.messages[key.source] === undefined && this.messages[key.sourceFallback] === undefined) {
@@ -337,9 +349,13 @@
      * @return {String}
      */
     Lang.prototype._getLocale = function(key) {
-        key = this._parseKey(key, this.locale)
+        var locale = this.getLocale();
+        key = this._parseKey(key, locale);
+        if (key === null || !this.messages) {
+            return null;
+        }
         if (this.messages[key.source]) {
-            return this.locale;
+            return locale;
         }
         if (this.messages[key.sourceFallback]) {
             return this.fallback;
@@ -397,7 +413,7 @@
                 // Capitalize all characters.
                 var allCaps = match === match.toUpperCase();
                 if (allCaps) {
-                    return value.toUpperCase();
+                    return String(value).toUpperCase();
                 }
 
                 // Capitalize first letter.
@@ -405,6 +421,7 @@
                     return letter.toUpperCase();
                 });
                 if (firstCap) {
+                    value = String(value);
                     return value.charAt(0).toUpperCase() + value.slice(1);
                 }
 
@@ -492,7 +509,8 @@
      * @return {Number}
      */
     Lang.prototype._getPluralForm = function(count, locale) {
-        switch (locale) {
+        // Regional locales use the plural rules of their language: en_US and en-US are the same as en.
+        switch (typeof locale === 'string' ? locale.split(/[-_]/)[0] : locale) {
             case 'az':
             case 'bo':
             case 'dz':

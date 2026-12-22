@@ -231,7 +231,8 @@
         locale = locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
 
-        return replace(messageParts[pluralForm]);
+        // Use the first form if the message doesn't have the expected one
+        return replace(messageParts.length > pluralForm ? messageParts[pluralForm] : messageParts[0]);
     };
 
     /**
@@ -240,11 +241,12 @@
      * @param key {string} The key of the message.
      * @param count {number} The number of elements.
      * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message according to an integer value.
      */
-    Lang.prototype.transChoice = function(key, count, replacements) {
-        return this.choice(key, count, replacements);
+    Lang.prototype.transChoice = function(key, count, replacements, locale) {
+        return this.choice(key, count, replacements, locale);
     };
 
     /**
@@ -294,23 +296,13 @@
 
         // Get message from default locale.
         var message = this.messages[key.source];
-        var entries = key.entries.slice();
-        var subKey = entries.join('.');
+        var subKey = key.entries.join('.');
         message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
 
 
         // Get message from fallback locale.
         if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
-            message = this.messages[key.sourceFallback];
-            entries = key.entries.slice();
-            subKey = '';
-            while (entries.length && message !== undefined) {
-                var subKey = !subKey ? entries.shift() : subKey.concat('.', entries.shift());
-                if (message[subKey]) {
-                    message = message[subKey]
-                    subKey = '';
-                }
-            }
+            message = this._getValueInKey(this.messages[key.sourceFallback], subKey);
         }
 
         if (typeof message !== 'string') {

@@ -282,23 +282,13 @@
 
         // Get message from default locale.
         var message = this.messages[key.source];
-        var entries = key.entries.slice();
-        var subKey = entries.join('.');
+        var subKey = key.entries.join('.');
         message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
 
 
         // Get message from fallback locale.
         if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
-            message = this.messages[key.sourceFallback];
-            entries = key.entries.slice();
-            subKey = '';
-            while (entries.length && message !== undefined) {
-                var subKey = !subKey ? entries.shift() : subKey.concat('.', entries.shift());
-                if (message[subKey] !== undefined) {
-                    message = message[subKey]
-                    subKey = '';
-                }
-            }
+            message = this._getValueInKey(this.messages[key.sourceFallback], subKey);
         }
 
         if (typeof message !== 'string') {

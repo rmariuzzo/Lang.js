@@ -56,6 +56,7 @@
         this.locale = options.locale || inferLocale() || defaults.locale;
         this.fallback = options.fallback;
         this.messages = options.messages;
+        this.returnArrays = options.returnArrays === true;
     };
 
     // Methods //
@@ -146,6 +147,11 @@
             return key;
         }
 
+        // Copy arrays and objects, so the messages source can't be changed by accident
+        if (typeof message !== 'string') {
+            return this._copyMessages(message, replacements);
+        }
+
         if (replacements) {
             message = this._applyReplacements(message, replacements);
         }
@@ -178,12 +184,16 @@
     Lang.prototype.__ = function(key, replacements, locale) {
         var message = this._getJsonMessage(key, locale || this.getLocale());
 
-        if (message === null && !this.has(key, locale)) {
+        if (message === null && this.has(key, locale)) {
+            return this.get(key, replacements, locale);
+        }
+
+        if (message === null) {
             message = this._getJsonMessage(key, this.getFallback());
         }
 
         if (message === null) {
-            message = this.get(key, undefined, locale);
+            message = this.get(key, replacements, locale);
         }
 
         return replacements && typeof message === 'string'
@@ -227,8 +237,8 @@
         var found = this.has(key, locale);
         var message = this.get(key, undefined, locale);
 
-        // Check if message is not null or undefined
-        if (message === null || message === undefined) {
+        // Check if message is a string, arrays and objects have no plural forms
+        if (typeof message !== 'string') {
             return message;
         }
 
@@ -340,20 +350,58 @@
 
 
         // Get message from fallback locale.
-        if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
+        if (!this._isMessage(message) && this.messages[key.sourceFallback]) {
             message = this._getValueInKey(this.messages[key.sourceFallback], subKey);
         }
 
-        if (typeof message !== 'string') {
+        if (!this._isMessage(message)) {
             return null;
         }
 
         return message;
     };
 
+    /**
+     * Indicates if a value can be returned as a message: strings, or also arrays and objects with `returnArrays`.
+     *
+     * @param value {any} The value to check.
+     * @return {boolean}
+     */
+    Lang.prototype._isMessage = function(value) {
+        return typeof value === 'string' || (this.returnArrays && typeof value === 'object' && value !== null);
+    };
+
+    /**
+     * Copies an array or object of messages, applying the replacements to every string.
+     *
+     * @param value {any} The value to copy.
+     * @param replacements {object} The replacements to be done in the messages.
+     * @return {any}
+     */
+    Lang.prototype._copyMessages = function(value, replacements) {
+        var self = this;
+
+        if (typeof value === 'string') {
+            return replacements ? this._applyReplacements(value, replacements) : value;
+        }
+        if (Array.isArray(value)) {
+            return value.map(function(item) {
+                return self._copyMessages(item, replacements);
+            });
+        }
+        if (typeof value === 'object' && value !== null) {
+            return Object.keys(value).reduce(function(copy, key) {
+                copy[key] = self._copyMessages(value[key], replacements);
+                return copy;
+            }, {});
+        }
+
+        return value;
+    };
+
     Lang.prototype._getValueInKey = function(obj, str) {
         // If the full key exists just return the value
-        if (typeof obj[str] === 'string') {
+        if (this._isMessage(obj[str])) {
             return obj[str]
         }
 
@@ -371,7 +419,8 @@
             }
         }
 
-        return obj;
+        // The key was not found, unless it ends here or continues after a string
+        return str === '' || typeof obj === 'string' ? obj : undefined;
     };
 
     /**

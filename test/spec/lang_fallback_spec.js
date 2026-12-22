@@ -88,4 +88,30 @@ describe('The lang\'s fallback locale feature', function() {
         });
         expect(lang.get('button.tooltip.text')).toBe('button.tooltip.text');
     });
+
+    // JSON Translation string as keys
+    it('should return the fallback if translation is not available', function() {
+        lang = new Lang({
+            messages: {
+                'en': { 'Welcome': 'Welcome to the site.' },
+                'es': { 'Hello': 'Hola' }
+            }
+        });
+        lang.setLocale('es');
+        lang.setFallback('en');
+
+        expect(lang.get('Welcome', [], 'es')).toBe('Welcome to the site.');
+    });
+
+    it('should prefer any message of the locale over the fallback', function() {
+        lang = new Lang({
+            messages: {
+                'en': { 'home.title': 'Home' },
+                'es.home': { 'title': 'Inicio' }
+            },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('home.title')).toBe('Inicio');
+    });
 });

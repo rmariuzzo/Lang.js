@@ -1,7 +1,7 @@
 declare module 'lang.js' {
     interface Messages {
         [key: string]: {
-            [name: string]: string
+            [name: string]: any
         }
     }
 
@@ -21,6 +21,8 @@ declare module 'lang.js' {
         fallback?: string;
         messages?: any;
         missingKeyHandler?: MissingKeyHandler;
+        /** Return arrays and objects from `get()`, instead of the key. */
+        returnArrays?: boolean;
     }
 
     export default class Lang {
@@ -32,8 +34,9 @@ declare module 'lang.js' {
         setFallback(fallback: string): void;
         handleMissingKeysUsing(handler?: MissingKeyHandler): void;
         has(key: string, locale?: string): boolean;
-        get(key: string, replacements?: Replacements, locale?: string): string;
-        trans(key: string, replacements?: Replacements): string;
+        get<T = string>(key: string, replacements?: Replacements, locale?: string): T;
+        trans<T = string>(key: string, replacements?: Replacements): T;
+        __<T = string>(key: string, replacements?: Replacements, locale?: string): T;
         choice(key: string, number: number, replacements?: Replacements, locale?: string): string;
         transChoice(key: string, count: number, replacements?: Replacements, locale?: string): string;
     }

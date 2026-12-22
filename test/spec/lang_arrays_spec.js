@@ -69,4 +69,12 @@ describe('The returnArrays option', function() {
     it('should not throw when using choice()', function() {
         expect(create().choice('faq.dotted.list', 1)).toEqual(['x', 'y']);
     });
+
+    it('should work with __()', function() {
+        var lang = create();
+        expect(lang.__('faq.questions', { name: 'Ana' })[0].q).toBe('Who is Ana?');
+        expect(lang.__('faq.title')).toBe('FAQ');
+        expect(lang.__('Hello :name', { name: 'Ana' })).toBe('Hello Ana');
+        expect(create({ returnArrays: false }).__('faq.questions')).toBe('faq.questions');
+    });
 });

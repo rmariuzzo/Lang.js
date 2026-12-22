@@ -1,7 +1,7 @@
 declare module 'lang.js' {
     interface Messages {
         [key: string]: {
-            [name: string]: string
+            [name: string]: any
         }
     }
 
@@ -13,6 +13,8 @@ declare module 'lang.js' {
         locale?: string;
         fallback?: string;
         messages?: any;
+        /** Return arrays and objects from `get()`, instead of the key. */
+        returnArrays?: boolean;
     }
 
     export default class Lang {
@@ -23,8 +25,8 @@ declare module 'lang.js' {
         getFallback(): string;
         setFallback(fallback: string): void;
         has(key: string, locale?: string): boolean;
-        get(key: string, replacements?: Replacements, locale?: string): string;
-        trans(key: string, replacements?: Replacements): string;
+        get<T = string>(key: string, replacements?: Replacements, locale?: string): T;
+        trans<T = string>(key: string, replacements?: Replacements): T;
         choice(key: string, number: number, replacements?: Replacements, locale?: string): string;
         transChoice(key: string, count: number, replacements?: Replacements, locale?: string): string;
     }

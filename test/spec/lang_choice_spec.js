@@ -102,4 +102,60 @@ describe('The lang.choice() method', function () {
         expect(lang.choice('test.box', 10)).toBe('10 boxes');
     });
 
+    it('should return the first form when the expected one is missing', function () {
+        lang = new Lang({ messages: { 'ru.home': { apples: 'one|many' } }, locale: 'ru' });
+        expect(lang.choice('home.apples', 5)).toBe('one');
+    });
+
+    it('should choose the plural form before applying replacements', function () {
+        lang = new Lang({
+            messages: {
+                'en.home': {
+                    greeting: '{0} Hello :name|[1,*] Hello :name, you have :count unread messages',
+                    items: ':name has one item|:name has :count items'
+                }
+            }
+        });
+        expect(lang.choice('home.greeting', 0, { name: 'Alex | Moi' })).toBe('Hello Alex | Moi');
+        expect(lang.choice('home.greeting', 3, { name: 'Alex | Moi' })).toBe('Hello Alex | Moi, you have 3 unread messages');
+        expect(lang.choice('home.items', 2, { name: 'a|b' })).toBe('a|b has 2 items');
+    });
+
+    it('should not apply replacements to a key that is not found', function () {
+        expect(lang.choice('foo.:count', 1)).toBe('foo.:count');
+    });
+
+    it('should use the plural rules of the language for regional locales', function () {
+        ['en_us', 'en_US', 'en-US', 'pt_BR'].forEach(function (locale) {
+            var messages = {};
+            messages[locale + '.home'] = { apples: 'one|many' };
+            lang = new Lang({ messages: messages, locale: locale });
+            expect(lang.choice('home.apples', 1)).toBe('one');
+            expect(lang.choice('home.apples', 2)).toBe('many');
+        });
+    });
+
+    it('should use the fallback when the locale is not defined', function () {
+        lang.setFallback('en');
+        lang.setLocale(undefined);
+        expect(lang.choice('messages.plural', 10)).toBe('a million apples');
+    });
+
+    it('should capitalize numeric replacements', function () {
+        lang = new Lang({ messages: { 'en.home': { items: ':Count item|:COUNT items' } } });
+        expect(lang.choice('home.items', 1)).toBe('1 item');
+        expect(lang.choice('home.items', 2)).toBe('2 items');
+    });
+
+    it('should support translation strings as keys', function () {
+        lang = new Lang({
+            messages: { 'es': { ':count apples': 'una manzana|:count manzanas' } },
+            locale: 'es'
+        });
+        expect(lang.choice(':count apples', 1)).toBe('una manzana');
+        expect(lang.choice(':count apples', 3)).toBe('3 manzanas');
+        lang.setLocale('fr');
+        lang.setFallback('es');
+        expect(lang.choice(':count apples', 3)).toBe('3 manzanas');
+    });
 });

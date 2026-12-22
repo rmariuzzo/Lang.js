@@ -98,4 +98,9 @@ describe('The lang.get() method', function () {
     it('should return the spanish translation when a key exists and key contains a period (.)', function() {
         expect(lang.get('Payment received. Thanks!', [], 'es')).toBe('Pago recibido. Gracias!');
     });
+
+    it('should return the key when a translation string is not found', function() {
+        expect(lang.get('Goodbye', [], 'es')).toBe('Goodbye');
+        expect(lang.get('toString', [], 'es')).toBe('toString');
+    });
 });

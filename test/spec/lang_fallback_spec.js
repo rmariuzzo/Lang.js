@@ -59,22 +59,59 @@ describe('The lang\'s fallback locale feature', function() {
         }).not.toThrow();
     });
 
-    // JSON Translation string as keys
-    it('should return the fallback if tranlation is not availble.', function() {
-        var messages = {
-            'en': {
-                'Welcome': 'Welcome to the site.'
-            },
-            'es': {
-                'Hello': 'Hola',
-            }
-        };
+    it('should return an empty message from the fallback locale', function() {
         lang = new Lang({
-            messages: messages
+            messages: { 'en.button': { tooltip: '', nested: { tooltip: '' } } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('button.tooltip')).toBe('');
+        expect(lang.get('button.nested.tooltip')).toBe('');
+        expect(lang.has('button.tooltip')).toBe(true);
+    });
+
+    it('should prioritize dotted keys in the fallback locale', function() {
+        lang = new Lang({
+            messages: { 'en.book': { 'btn': 'Book Now', 'btn.finish': 'Finish Booking' } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('book.btn')).toBe('Book Now');
+        expect(lang.get('book.btn.finish')).toBe('Finish Booking');
+    });
+
+    it('should not throw when a parent key is null in the fallback locale', function() {
+        lang = new Lang({
+            messages: { 'en.button': { tooltip: null } },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('button.tooltip.text')).toBe('button.tooltip.text');
+    });
+
+    // JSON Translation string as keys
+    it('should return the fallback if translation is not available', function() {
+        lang = new Lang({
+            messages: {
+                'en': { 'Welcome': 'Welcome to the site.' },
+                'es': { 'Hello': 'Hola' }
+            }
         });
         lang.setLocale('es');
         lang.setFallback('en');
-        
+
         expect(lang.get('Welcome', [], 'es')).toBe('Welcome to the site.');
-    })
+    });
+
+    it('should prefer any message of the locale over the fallback', function() {
+        lang = new Lang({
+            messages: {
+                'en': { 'home.title': 'Home' },
+                'es.home': { 'title': 'Inicio' }
+            },
+            locale: 'es',
+            fallback: 'en'
+        });
+        expect(lang.get('home.title')).toBe('Inicio');
+    });
 });

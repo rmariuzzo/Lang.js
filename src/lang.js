@@ -184,13 +184,21 @@
         // The count must be replaced if found in the message
         replacements.count = number;
 
-        // Message to get the plural or singular
-        var message = this.get(key, replacements, locale);
+        // Message to get the plural or singular, replacements are applied after choosing the form
+        var found = this.has(key, locale);
+        var message = this.get(key, undefined, locale);
 
         // Check if message is not null or undefined
         if (message === null || message === undefined) {
             return message;
         }
+
+        var self = this;
+        var replace = function(text) {
+            return found && typeof text === 'string'
+                ? self._applyReplacements(text, replacements)
+                : text;
+        };
 
         // Separate the plural from the singular, if any
         var messageParts = message.split('|');
@@ -210,21 +218,21 @@
 
         // Check if there's only one message
         if (messageParts.length === 1) {
-            // Nothing to do here
-            return message;
+            return replace(message);
         }
 
         // Check the explicit rules
         for (var j = 0; j < explicitRules.length; j++) {
             if (this._testInterval(number, explicitRules[j])) {
-                return messageParts[j];
+                return replace(messageParts[j]);
             }
         }
 
         locale = locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
 
-        return messageParts[pluralForm];
+        // Use the first form if the message doesn't have the expected one
+        return replace(messageParts.length > pluralForm ? messageParts[pluralForm] : messageParts[0]);
     };
 
     /**
@@ -233,11 +241,12 @@
      * @param key {string} The key of the message.
      * @param count {number} The number of elements.
      * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message according to an integer value.
      */
-    Lang.prototype.transChoice = function(key, count, replacements) {
-        return this.choice(key, count, replacements);
+    Lang.prototype.transChoice = function(key, count, replacements, locale) {
+        return this.choice(key, count, replacements, locale);
     };
 
     /**
@@ -272,68 +281,28 @@
      */
     Lang.prototype._getMessage = function(key, locale) {
         locale = locale || this.getLocale();
-        var originalLocale = locale;
-
-        // Handle the scenario where the tranlation string is used as the key.
-        // (https://laravel.com/docs/6.x/localization#using-translation-strings-as-keys)
-        // In this case the Key should be present at the root of the locale.
-        if (typeof(this.messages[locale]) === 'undefined') {
-              // The given locale does not have keys at the root, use the fallback instead.
-              locale = this.getFallback();
-        }
-
         
-        // See if the key is defined.
-        if (typeof(this.messages[locale]) !== 'undefined') {
-            if (typeof(this.messages[locale][key]) !== 'undefined') {
-                return this.messages[locale][key];
-            }
-        }
+        var parsedKey = this._parseKey(key, locale);
 
-        //Try with the fallback as well. if we haven't looked there already.
-        if (locale === originalLocale) {
-            locale = this.getFallback();
-            if (typeof(this.messages[locale]) !== 'undefined') {
-                if (typeof(this.messages[locale][key]) !== 'undefined') {
-                    return this.messages[locale][key];
-                }
-            }
-        }
-
-        // If we reach here, that means the traslation key did not exist in the provided locale
-        // nor the fallback locale. At this point proceed as normal and expect the rest of the code
-        // to find a valid translation or return the key itself as the translation
-        // (which also takes care of 'Translation strings as key')
-
-        // Reset to the original locale.
-        locale = originalLocale;
-        
-        key = this._parseKey(key, locale);
-
-        // Ensure message source exists.
-        if (this.messages[key.source] === undefined && this.messages[key.sourceFallback] === undefined) {
+        // Without a valid locale there is no message to look for.
+        if (parsedKey === null) {
             return null;
         }
 
-        // Get message from default locale.
-        var message = this.messages[key.source];
-        var entries = key.entries.slice();
-        var subKey = entries.join('.');
-        message = message !== undefined ? this._getValueInKey(message, subKey) : undefined;
+        var subKey = parsedKey.entries.join('.');
 
+        // Get message from default locale, translation strings used as keys go first.
+        var message = this._getRootMessage(key, locale);
+        if (message === null && this.messages[parsedKey.source] !== undefined) {
+            message = this._getValueInKey(this.messages[parsedKey.source], subKey);
+        }
 
         // Get message from fallback locale.
-        if (typeof message !== 'string' && this.messages[key.sourceFallback]) {
-            message = this.messages[key.sourceFallback];
-            entries = key.entries.slice();
-            subKey = '';
-            while (entries.length && message !== undefined) {
-                var subKey = !subKey ? entries.shift() : subKey.concat('.', entries.shift());
-                if (message[subKey]) {
-                    message = message[subKey]
-                    subKey = '';
-                }
-            }
+        if (typeof message !== 'string') {
+            message = this._getRootMessage(key, this.getFallback());
+        }
+        if (message === null && this.messages[parsedKey.sourceFallback]) {
+            message = this._getValueInKey(this.messages[parsedKey.sourceFallback], subKey);
         }
 
         if (typeof message !== 'string') {
@@ -341,6 +310,20 @@
         }
 
         return message;
+    };
+
+    /**
+     * Returns a message defined at the root of a locale, where translation strings are used as keys.
+     * See: https://laravel.com/docs/localization#using-translation-strings-as-keys
+     *
+     * @param key {string} The key of the message.
+     * @param locale {string} The locale of the message
+     *
+     * @return {string} The translation message, null if not found.
+     */
+    Lang.prototype._getRootMessage = function(key, locale) {
+        var messages = this.messages[locale];
+        return messages && typeof messages[key] === 'string' ? messages[key] : null;
     };
 
     Lang.prototype._getValueInKey = function(obj, str) {
@@ -372,11 +355,15 @@
      * @return {String}
      */
     Lang.prototype._getLocale = function(key) {
-        key = this._parseKey(key, this.locale)
-        if (this.messages[key.source]) {
-            return this.locale;
+        var locale = this.getLocale();
+        var parsedKey = this._parseKey(key, locale);
+        if (parsedKey === null || !this.messages) {
+            return null;
         }
-        if (this.messages[key.sourceFallback]) {
+        if (this._getRootMessage(key, locale) !== null || this.messages[parsedKey.source]) {
+            return locale;
+        }
+        if (this._getRootMessage(key, this.fallback) !== null || this.messages[parsedKey.sourceFallback]) {
             return this.fallback;
         }
         return null;
@@ -432,7 +419,7 @@
                 // Capitalize all characters.
                 var allCaps = match === match.toUpperCase();
                 if (allCaps) {
-                    return value.toUpperCase();
+                    return String(value).toUpperCase();
                 }
 
                 // Capitalize first letter.
@@ -440,6 +427,7 @@
                     return letter.toUpperCase();
                 });
                 if (firstCap) {
+                    value = String(value);
                     return value.charAt(0).toUpperCase() + value.slice(1);
                 }
 
@@ -527,7 +515,8 @@
      * @return {Number}
      */
     Lang.prototype._getPluralForm = function(count, locale) {
-        switch (locale) {
+        // Regional locales use the plural rules of their language: en_US and en-US are the same as en.
+        switch (typeof locale === 'string' ? locale.split(/[-_]/)[0] : locale) {
             case 'az':
             case 'bo':
             case 'dz':

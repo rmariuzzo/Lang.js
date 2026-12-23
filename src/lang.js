@@ -46,6 +46,21 @@
     // An interval at the start of a message, followed by its text.
     var leadingIntervalRegexp = new RegExp('^(?:' + anyIntervalRegexp.source + ')');
 
+    function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
+    }
+
+    function isObject(value) {
+        return typeof value === 'object' && value !== null;
+    }
+
+    function copyObject(obj) {
+        return Array.isArray(obj) ? obj.slice() : Object.keys(obj).reduce(function(copy, key) {
+            copy[key] = obj[key];
+            return copy;
+        }, {});
+    }
+
     // Default options //
 
     var defaults = {
@@ -61,6 +76,7 @@
         this.messages = options.messages;
         this.missingKeyHandler = options.missingKeyHandler;
         this.returnArrays = options.returnArrays === true;
+        this._stringables = [];
     };
 
     // Methods //
@@ -73,6 +89,42 @@
      * @return void
      */
     Lang.prototype.setMessages = function(messages) {
+        this.messages = messages;
+    };
+
+    /**
+     * Add messages to a locale. The messages source given by the user is not modified.
+     *
+     * @param lines {object} The messages by key, e.g. `{ 'messages.home': 'Home' }`. Use `*` as the group for
+     *                       translation strings used as keys, e.g. `{ '*.Log in': 'Entrar' }`.
+     * @param locale {string} The locale of the messages.
+     * @param namespace {string} The namespace of the messages, if any. E.g. the name of a package.
+     *
+     * @return void
+     */
+    Lang.prototype.addLines = function(lines, locale, namespace) {
+        var messages = copyObject(this.messages || {});
+        var prefix = namespace && namespace !== '*' ? namespace + '::' : '';
+
+        Object.keys(lines).forEach(function(key) {
+            var dot = key.indexOf('.');
+            if (dot === -1) {
+                throw new Error('Invalid key: ' + key + '. It should have a group and a name, e.g. messages.home');
+            }
+
+            var group = key.slice(0, dot);
+            var item = key.slice(dot + 1);
+
+            if (group === '*' && !prefix) {
+                messages[locale] = copyObject(messages[locale] || {});
+                messages[locale][item] = lines[key];
+                return;
+            }
+
+            var source = locale + '.' + (prefix + group).replace(/\//g, '.');
+            messages[source] = this._setValueInKey(messages[source], item, lines[key]);
+        }, this);
+
         this.messages = messages;
     };
 
@@ -122,10 +174,36 @@
      * @param handler {function} Receives the key, replacements, locale and fallback. If it returns a string,
      *                           that is used instead of the key.
      *
-     * @return void
+     * @return {Lang} The current instance.
      */
     Lang.prototype.handleMissingKeysUsing = function(handler) {
         this.missingKeyHandler = handler;
+        return this;
+    };
+
+    /**
+     * Set the function that chooses the locales where messages are looked for.
+     *
+     * @param callback {function} Receives the array of locales to be used, and returns the ones to use, in order.
+     *
+     * @return void
+     */
+    Lang.prototype.determineLocalesUsing = function(callback) {
+        this._determineLocales = callback;
+    };
+
+    /**
+     * Set the function used to convert the objects of a class to a string, when used as replacements.
+     *
+     * @param type {function} The class of the objects, e.g. `Date`.
+     * @param handler {function} Receives the object and returns a string.
+     *
+     * @return void
+     */
+    Lang.prototype.stringable = function(type, handler) {
+        this._stringables = this._stringables.filter(function(stringable) {
+            return stringable.type !== type;
+        }).concat({ type: type, handler: handler });
     };
 
     /**
@@ -153,15 +231,28 @@
     };
 
     /**
-     * This method act as an alias to get() method.
+     * Check if a message exists.
      *
      * @param key {string} The key of the message.
      * @param locale {string} The locale of the message
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
      *
      * @return {boolean} true if the given key is defined on the messages source, otherwise false.
      */
-    Lang.prototype.has = function(key, locale) {
-        return this._findMessage(key, locale) !== null;
+    Lang.prototype.has = function(key, locale, fallback) {
+        return this._findMessage(key, locale, fallback) !== null;
+    };
+
+    /**
+     * Check if a message exists in a locale, without looking in the fallback one.
+     *
+     * @param key {string} The key of the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
+     *
+     * @return {boolean} true if the given key is defined in the locale, otherwise false.
+     */
+    Lang.prototype.hasForLocale = function(key, locale) {
+        return this.has(key, locale, false);
     };
 
     /**
@@ -170,15 +261,17 @@
      * @param key {string} The key of the message.
      * @param replacements {object} The replacements to be done in the message.
      * @param locale {string} The locale to use, if not passed use the default locale.
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
      *
      * @return {string} The translation message, if not found the given key.
      */
-    Lang.prototype.get = function(key, replacements, locale) {
-        if (!this.has(key, locale)) {
+    Lang.prototype.get = function(key, replacements, locale, fallback) {
+        var found = this._findMessage(key, locale, fallback);
+        if (!found) {
             return this._handleMissingKey(key, replacements, locale);
         }
 
-        var message = this._getMessage(key, locale);
+        var message = found.message;
 
         // Copy arrays and objects, so the messages source can't be changed by accident
         if (typeof message !== 'string') {
@@ -190,6 +283,51 @@
         }
 
         return message;
+    };
+
+    /**
+     * Get a translation message that must be a string.
+     *
+     * @param key {string} The key of the message.
+     * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
+     *
+     * @return {string} The translation message, if not found the given key.
+     * @throws {TypeError} If the value is not a string.
+     */
+    Lang.prototype.string = function(key, replacements, locale, fallback) {
+        // Arrays and objects are always looked for, so they are not taken as missing messages
+        var found = this._findMessage(key, locale, fallback, true);
+        var value = found ? found.message : this.get(key, replacements, locale, fallback);
+
+        if (typeof value !== 'string') {
+            throw new TypeError('Translation value for key [' + key + '] must be a string.');
+        }
+
+        return found && replacements ? this._applyReplacements(value, replacements) : value;
+    };
+
+    /**
+     * Get a translation message that must be an array or object. The `returnArrays` option is not needed.
+     *
+     * @param key {string} The key of the message.
+     * @param replacements {object} The replacements to be done in the messages.
+     * @param locale {string} The locale to use, if not passed use the default locale.
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
+     *
+     * @return {array|object} A copy of the messages.
+     * @throws {TypeError} If the value is not an array or object, or it is not found.
+     */
+    Lang.prototype.array = function(key, replacements, locale, fallback) {
+        var found = this._findMessage(key, locale, fallback, true);
+        var value = found ? found.message : this._handleMissingKey(key, replacements, locale);
+
+        if (!isObject(value)) {
+            throw new TypeError('Translation value for key [' + key + '] must be an array or object.');
+        }
+
+        return this._copyMessages(value, replacements);
     };
 
     /**
@@ -222,8 +360,8 @@
             return this.get(key, replacements, locale);
         }
 
-        if (message === null) {
-            message = this._getJsonMessage(key, this.getFallback());
+        for (var i = 0, locales = this._getLocales(locale); message === null && i < locales.length; i++) {
+            message = this._getJsonMessage(key, locales[i]);
         }
 
         if (message === null) {
@@ -264,10 +402,7 @@
         }
 
         // Copy the replacements, so the given object is not changed
-        replacements = Object.keys(replacements || {}).reduce(function(copy, name) {
-            copy[name] = replacements[name];
-            return copy;
-        }, {});
+        replacements = copyObject(replacements || {});
 
         // The count must be replaced if found in the message, unless a custom one is given
         if (replacements.count === undefined || replacements.count === null) {
@@ -380,19 +515,21 @@
      *
      * @param key {string} The key of the message.
      * @param locale {string} The locale to use, if not passed use the default locale.
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
+     * @param arrays {boolean} If arrays and objects are also messages, by default uses `returnArrays`.
      *
      * @return {object} The message and the locale where it was found, null if not found.
      */
-    Lang.prototype._findMessage = function(key, locale) {
+    Lang.prototype._findMessage = function(key, locale, fallback, arrays) {
         if (typeof key !== 'string' || !this.messages) {
             return null;
         }
 
-        var locales = this._getLocales(locale);
+        var locales = this._getLocales(locale, fallback);
 
         for (var i = 0; i < locales.length; i++) {
-            var message = this._getLocaleMessage(key, locales[i]);
-            if (this._isMessage(message)) {
+            var message = this._getLocaleMessage(key, locales[i], arrays);
+            if (this._isMessage(message, arrays)) {
                 return { message: message, locale: locales[i] };
             }
         }
@@ -404,10 +541,11 @@
      * Returns the locales where a message is looked for, in order.
      *
      * @param locale {string} The locale to use, if not passed use the default locale.
+     * @param fallback {boolean} Set to false to not look for the message in the fallback locale.
      *
      * @return {array}
      */
-    Lang.prototype._getLocales = function(locale) {
+    Lang.prototype._getLocales = function(locale, fallback) {
         locale = locale || this.getLocale();
 
         // Without a valid locale there is no message to look for.
@@ -415,8 +553,14 @@
             return [];
         }
 
-        var fallback = this.getFallback();
-        return fallback && fallback !== locale ? [locale, fallback] : [locale];
+        if (fallback === false) {
+            return [locale];
+        }
+
+        var fallbackLocale = this.getFallback();
+        var locales = fallbackLocale && fallbackLocale !== locale ? [locale, fallbackLocale] : [locale];
+
+        return this._determineLocales ? this._determineLocales(locales) : locales;
     };
 
     /**
@@ -424,10 +568,11 @@
      *
      * @param key {string} The key of the message.
      * @param locale {string} The locale of the message
+     * @param arrays {boolean} If arrays and objects are also messages, by default uses `returnArrays`.
      *
      * @return {any} The value found, if any.
      */
-    Lang.prototype._getLocaleMessage = function(key, locale) {
+    Lang.prototype._getLocaleMessage = function(key, locale, arrays) {
         var message = this._getRootMessage(key, locale);
         if (message !== null) {
             return message;
@@ -436,7 +581,7 @@
         var parsedKey = this._parseKey(key, locale);
         var messages = parsedKey && this.messages[parsedKey.source];
 
-        return messages ? this._getValueInKey(messages, parsedKey.entries.join('.')) : null;
+        return messages ? this._getValueInKey(messages, parsedKey.entries.join('.'), arrays) : null;
     };
 
     /**
@@ -457,10 +602,11 @@
      * Indicates if a value can be returned as a message: strings, or also arrays and objects with `returnArrays`.
      *
      * @param value {any} The value to check.
+     * @param arrays {boolean} If arrays and objects are also messages, by default uses `returnArrays`.
      * @return {boolean}
      */
-    Lang.prototype._isMessage = function(value) {
-        return typeof value === 'string' || (this.returnArrays && typeof value === 'object' && value !== null);
+    Lang.prototype._isMessage = function(value, arrays) {
+        return typeof value === 'string' || ((arrays || this.returnArrays) && isObject(value));
     };
 
     /**
@@ -491,9 +637,9 @@
         return value;
     };
 
-    Lang.prototype._getValueInKey = function(obj, str) {
+    Lang.prototype._getValueInKey = function(obj, str, arrays) {
         // If the full key exists just return the value
-        if (this._isMessage(obj[str])) {
+        if (this._isMessage(obj[str], arrays)) {
             return obj[str]
         }
 
@@ -507,12 +653,51 @@
             var restOfTheKey = parts.slice(i + 1, parts.length).join('.')
             
             if (obj[currentKey]) {
-                return this._getValueInKey(obj[currentKey], restOfTheKey)
+                return this._getValueInKey(obj[currentKey], restOfTheKey, arrays)
             }
         }
 
         // The key was not found, unless it ends here or continues after a string
         return str === '' || typeof obj === 'string' ? obj : undefined;
+    };
+
+    /**
+     * Sets a value in a copy of a messages object, in the place where `_getValueInKey` looks for it.
+     *
+     * @param obj {any} The messages object, or anything else to start with an empty one.
+     * @param str {string} The key of the value, e.g. `home.title`.
+     * @param value {any} The value to set.
+     * @return {object}
+     */
+    Lang.prototype._setValueInKey = function(obj, str, value) {
+        var copy = isObject(obj) ? copyObject(obj) : {};
+        var parts = str.split('.');
+
+        if (parts.length === 1 || hasOwn(copy, str)) {
+            copy[str] = value;
+            return copy;
+        }
+
+        for (var i = 1; i < parts.length; i++) {
+            var parent = parts.slice(0, i).join('.');
+            if (hasOwn(copy, parent) && copy[parent]) {
+                copy[parent] = this._setValueInKey(copy[parent], parts.slice(i).join('.'), value);
+                return copy;
+            }
+        }
+
+        // A new parent would hide the dotted keys that start with the same name
+        var hidesOthers = Object.keys(copy).some(function(key) {
+            return key.indexOf(parts[0] + '.') === 0;
+        });
+
+        if (hidesOthers) {
+            copy[str] = value;
+        } else {
+            copy[parts[0]] = this._setValueInKey({}, parts.slice(1).join('.'), value);
+        }
+
+        return copy;
     };
 
     /**
@@ -568,7 +753,25 @@
     };
 
     /**
-     * Apply replacements to a string message containing placeholders.
+     * Converts a replacement to the value used in the message.
+     *
+     * @param value {any} The replacement.
+     * @return {any}
+     */
+    Lang.prototype._formatReplacement = function(value) {
+        if (isObject(value)) {
+            var stringable = this._stringables.filter(function(item) {
+                return item.type === value.constructor;
+            })[0];
+            value = stringable ? stringable.handler(value) : value;
+        }
+
+        return value === undefined || value === null ? '' : value;
+    };
+
+    /**
+     * Apply replacements to a string message containing placeholders. Functions are applied to the text inside
+     * a tag with the same name, e.g. `<link>text</link>`.
      *
      * @param message {string} The text message.
      * @param replacements {object} The replacements to be done in the message.
@@ -576,14 +779,25 @@
      * @return {string} The string message with replacements applied.
      */
     Lang.prototype._applyReplacements = function(message, replacements) {
+        var self = this;
         var keys = Object.keys(replacements).sort(this._sortReplacementKeys);
+
+        // Tags go first, as their text can have placeholders
+        keys = keys.filter(function(tag) {
+            if (typeof replacements[tag] !== 'function') {
+                return true;
+            }
+
+            var name = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            message = message.replace(new RegExp('<' + name + '>(.*?)</' + name + '>', 'g'), function(match, text) {
+                return self._formatReplacement(replacements[tag](text));
+            });
+            return false;
+        });
 
         keys.forEach(function(replace) {
             message = message.replace(new RegExp(':' + replace, 'gi'), function (match) {
-                var value = replacements[replace];
-                if (value === undefined || value === null) {
-                    return '';
-                }
+                var value = self._formatReplacement(replacements[replace]);
 
                 // Capitalize all characters.
                 var allCaps = match === match.toUpperCase();

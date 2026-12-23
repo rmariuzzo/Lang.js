@@ -4,6 +4,11 @@
   "description": "Laravel's Lang in JavaScript!",
   "main": "src/lang.js",
   "types": "index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "index.d.ts"
+  ],
   "scripts": {
     "test": "jasmine \"test/spec/**/*_spec.js\"",
     "test:watch": "node --watch node_modules/jasmine/bin/jasmine.js \"test/spec/**/*_spec.js\"",

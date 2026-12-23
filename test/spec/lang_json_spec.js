@@ -72,4 +72,16 @@ describe('The lang.__() method', function() {
         expect(lang.__('Bye :name', { name: 'Ana' })).toBe('Missing Ana');
         expect(calls).toEqual([['Bye :name', { name: 'Ana' }, 'pl', 'en']]);
     });
+
+    it('should prefer a message of the locale over a JSON message of the fallback', function() {
+        lang = new Lang({
+            messages: {
+                'pl.home': { title: 'Strona' },
+                'en.strings': { 'home.title': 'Home from JSON' }
+            },
+            locale: 'pl',
+            fallback: 'en'
+        });
+        expect(lang.__('home.title')).toBe('Strona');
+    });
 });

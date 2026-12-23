@@ -148,4 +148,19 @@ describe('The lang.get() method', function () {
         expect(lang.get('Goodbye', [], 'es')).toBe('Goodbye');
         expect(lang.get('toString', [], 'es')).toBe('toString');
     });
+
+    it('should pass the replacements of choice() to the missing key handler', function () {
+        var received;
+        lang.handleMissingKeysUsing(function (key, replacements) {
+            received = replacements;
+        });
+        lang.choice('foo.bar', 2, { name: 'Ana' });
+        expect(received).toEqual({ name: 'Ana', count: 2 });
+    });
+
+    it('should support indexes in brackets', function () {
+        lang = new Lang({ messages: { 'en.faq': { questions: ['Who?', { title: 'Why?' }] } } });
+        expect(lang.get('faq.questions[0]')).toBe('Who?');
+        expect(lang.get('faq.questions[1].title')).toBe('Why?');
+    });
 });

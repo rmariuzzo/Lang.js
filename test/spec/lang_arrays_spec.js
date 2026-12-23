@@ -77,4 +77,12 @@ describe('The returnArrays option', function() {
         expect(lang.__('Hello :name', { name: 'Ana' })).toBe('Hello Ana');
         expect(create({ returnArrays: false }).__('faq.questions')).toBe('faq.questions');
     });
+
+    it('should keep values that are not strings', function() {
+        var lang = new Lang({
+            messages: { 'en.test': { list: [1, null, true, 'text'] } },
+            returnArrays: true
+        });
+        expect(lang.get('test.list')).toEqual([1, null, true, 'text']);
+    });
 });

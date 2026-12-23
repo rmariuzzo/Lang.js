@@ -100,6 +100,13 @@ lang.choice('fruits.pears', 0); // "No pears"
 lang.choice('fruits.pears', 20); // "Many pears"
 ```
 
+You can also pass an array to count its items, or your own `count` to format the number:
+
+```js
+lang.choice('fruits.apples', ['Gala', 'Fuji']); // "2 apples"
+lang.choice('fruits.apples', 1500, { count: '1,500' }); // "1,500 apples"
+```
+
 ### Translation strings as keys
 
 Use `__()` for messages from Laravel [JSON files](https://laravel.com/docs/localization#using-translation-strings-as-keys), such as `lang/es.json`. It also works with any other message:
@@ -162,7 +169,7 @@ lang.get('messages.home'); // "[messages.home]"
 | Method | Description |
 |---|---|
 | `get(key, replacements?, locale?)` | Get a message, or the key if not found. |
-| `trans(key, replacements?)` | Alias of `get()`. |
+| `trans(key, replacements?, locale?)` | Alias of `get()`. |
 | `__(key, replacements?, locale?)` | Get a message, including the ones from JSON files. |
 | `choice(key, count, replacements?, locale?)` | Get the plural form of a message for the given count. |
 | `transChoice(key, count, replacements?, locale?)` | Alias of `choice()`. |

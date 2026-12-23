@@ -36,7 +36,7 @@
         } else if (str === '+Inf' || str === 'Inf' || str === '*') {
             return Infinity;
         }
-        return parseInt(str, 10);
+        return parseFloat(str);
     }
 
     // Derived from: https://github.com/symfony/translation/blob/460390765eb7bb9338a4a323b8a4e815a47541ba/Interval.php
@@ -161,11 +161,7 @@
      * @return {boolean} true if the given key is defined on the messages source, otherwise false.
      */
     Lang.prototype.has = function(key, locale) {
-        if (typeof key !== 'string' || !this.messages) {
-            return false;
-        }
-
-        return this._getMessage(key, locale) !== null;
+        return this._findMessage(key, locale) !== null;
     };
 
     /**
@@ -201,11 +197,12 @@
      *
      * @param key {string} The key of the message.
      * @param replacements {object} The replacements to be done in the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message, if not found the given key.
      */
-    Lang.prototype.trans = function(key, replacements) {
-        return this.get(key, replacements);
+    Lang.prototype.trans = function(key, replacements, locale) {
+        return this.get(key, replacements, locale);
     };
 
     /**
@@ -255,23 +252,30 @@
      * Gets the plural or singular form of the message specified based on an integer value.
      *
      * @param key {string} The key of the message.
-     * @param count {number} The number of elements.
+     * @param count {number|array} The number of elements, or an array to count its items.
      * @param replacements {object} The replacements to be done in the message.
      * @param locale {string} The locale to use, if not passed use the default locale.
      *
      * @return {string} The translation message according to an integer value.
      */
     Lang.prototype.choice = function(key, number, replacements, locale) {
-        // Set default values for parameters replace and locale
-        replacements = typeof replacements !== 'undefined'
-            ? replacements
-            : {};
+        if (Array.isArray(number)) {
+            number = number.length;
+        }
 
-        // The count must be replaced if found in the message
-        replacements.count = number;
+        // Copy the replacements, so the given object is not changed
+        replacements = Object.keys(replacements || {}).reduce(function(copy, name) {
+            copy[name] = replacements[name];
+            return copy;
+        }, {});
+
+        // The count must be replaced if found in the message, unless a custom one is given
+        if (replacements.count === undefined || replacements.count === null) {
+            replacements.count = number;
+        }
 
         // Message to get the plural or singular, replacements are applied after choosing the form
-        var found = this.has(key, locale);
+        var found = this._findMessage(key, locale);
         var message = this.get(key, found ? undefined : replacements, locale);
 
         // Check if message is a string, arrays and objects have no plural forms
@@ -314,7 +318,8 @@
             }
         }
 
-        locale = locale || this._getLocale(key);
+        // Use the plural rules of the locale where the message was found
+        locale = found ? found.locale : locale || this._getLocale(key);
         var pluralForm = this._getPluralForm(number, locale);
 
         // Use the first form if the message doesn't have the expected one
@@ -325,7 +330,7 @@
      * This method act as an alias to choice() method.
      *
      * @param key {string} The key of the message.
-     * @param count {number} The number of elements.
+     * @param count {number|array} The number of elements, or an array to count its items.
      * @param replacements {object} The replacements to be done in the message.
      * @param locale {string} The locale to use, if not passed use the default locale.
      *
@@ -366,36 +371,72 @@
      * @return {string} The translation message for the given key.
      */
     Lang.prototype._getMessage = function(key, locale) {
+        var found = this._findMessage(key, locale);
+        return found && found.message;
+    };
+
+    /**
+     * Finds a message in the given locale, or in the fallback one.
+     *
+     * @param key {string} The key of the message.
+     * @param locale {string} The locale to use, if not passed use the default locale.
+     *
+     * @return {object} The message and the locale where it was found, null if not found.
+     */
+    Lang.prototype._findMessage = function(key, locale) {
+        if (typeof key !== 'string' || !this.messages) {
+            return null;
+        }
+
+        var locales = this._getLocales(locale);
+
+        for (var i = 0; i < locales.length; i++) {
+            var message = this._getLocaleMessage(key, locales[i]);
+            if (this._isMessage(message)) {
+                return { message: message, locale: locales[i] };
+            }
+        }
+
+        return null;
+    };
+
+    /**
+     * Returns the locales where a message is looked for, in order.
+     *
+     * @param locale {string} The locale to use, if not passed use the default locale.
+     *
+     * @return {array}
+     */
+    Lang.prototype._getLocales = function(locale) {
         locale = locale || this.getLocale();
-        
-        var parsedKey = this._parseKey(key, locale);
 
         // Without a valid locale there is no message to look for.
-        if (parsedKey === null) {
-            return null;
+        if (typeof locale !== 'string') {
+            return [];
         }
 
-        var subKey = parsedKey.entries.join('.');
+        var fallback = this.getFallback();
+        return fallback && fallback !== locale ? [locale, fallback] : [locale];
+    };
 
-        // Get message from default locale, translation strings used as keys go first.
+    /**
+     * Returns the message of a single locale, translation strings used as keys go first.
+     *
+     * @param key {string} The key of the message.
+     * @param locale {string} The locale of the message
+     *
+     * @return {any} The value found, if any.
+     */
+    Lang.prototype._getLocaleMessage = function(key, locale) {
         var message = this._getRootMessage(key, locale);
-        if (message === null && this.messages[parsedKey.source] !== undefined) {
-            message = this._getValueInKey(this.messages[parsedKey.source], subKey);
+        if (message !== null) {
+            return message;
         }
 
-        // Get message from fallback locale.
-        if (!this._isMessage(message)) {
-            message = this._getRootMessage(key, this.getFallback());
-        }
-        if (!this._isMessage(message) && this.messages[parsedKey.sourceFallback]) {
-            message = this._getValueInKey(this.messages[parsedKey.sourceFallback], subKey);
-        }
+        var parsedKey = this._parseKey(key, locale);
+        var messages = parsedKey && this.messages[parsedKey.source];
 
-        if (!this._isMessage(message)) {
-            return null;
-        }
-
-        return message;
+        return messages ? this._getValueInKey(messages, parsedKey.entries.join('.')) : null;
     };
 
     /**
@@ -540,6 +581,9 @@
         keys.forEach(function(replace) {
             message = message.replace(new RegExp(':' + replace, 'gi'), function (match) {
                 var value = replacements[replace];
+                if (value === undefined || value === null) {
+                    return '';
+                }
 
                 // Capitalize all characters.
                 var allCaps = match === match.toUpperCase();
@@ -603,23 +647,18 @@
         if (matches[2]) {
             var items = matches[2].split(',');
             for (var i = 0; i < items.length; i++) {
-                if (parseInt(items[i], 10) === count) {
+                if (parseFloat(items[i]) === count) {
                     return true;
                 }
             }
         } else {
-            // Remove falsy values.
-            matches = matches.filter(function(match) {
-                return !!match;
-            });
-
-            var leftDelimiter = matches[1];
-            var leftNumber = convertNumber(matches[2]);
+            var leftDelimiter = matches[4];
+            var leftNumber = convertNumber(matches[5]);
             if (leftNumber === Infinity) {
                 leftNumber = -Infinity;
             }
-            var rightNumber = convertNumber(matches[3]);
-            var rightDelimiter = matches[4];
+            var rightNumber = convertNumber(matches[7]);
+            var rightDelimiter = matches[9];
 
             return (leftDelimiter === '[' ? count >= leftNumber : count > leftNumber)
                 && (rightDelimiter === ']' ? count <= rightNumber : count < rightNumber);
@@ -640,6 +679,12 @@
      * @return {Number}
      */
     Lang.prototype._getPluralForm = function(count, locale) {
+        // Same as Laravel: the sign is ignored, and remainders are taken from the whole part of decimals.
+        if (typeof count === 'number' || (typeof count === 'string' && count.trim() !== '' && !isNaN(count))) {
+            count = Math.abs(count);
+        }
+        var whole = Math.floor(count);
+
         // Regional locales use the plural rules of their language: en_US and en-US are the same as en.
         switch (typeof locale === 'string' ? locale.split(/[-_]/)[0] : locale) {
             case 'az':
@@ -736,9 +781,9 @@
             case 'ru':
             case 'sr':
             case 'uk':
-                return ((count % 10 == 1) && (count % 100 != 11))
+                return ((whole % 10 == 1) && (whole % 100 != 11))
                     ? 0
-                    : (((count % 10 >= 2) && (count % 10 <= 4) && ((count % 100 < 10) || (count % 100 >= 20)))
+                    : (((whole % 10 >= 2) && (whole % 10 <= 4) && ((whole % 100 < 10) || (whole % 100 >= 20)))
                         ? 1
                         : 2);
 
@@ -758,46 +803,46 @@
                         : 2);
 
             case 'lt':
-                return ((count % 10 == 1) && (count % 100 != 11))
+                return ((whole % 10 == 1) && (whole % 100 != 11))
                     ? 0
-                    : (((count % 10 >= 2) && ((count % 100 < 10) || (count % 100 >= 20)))
+                    : (((whole % 10 >= 2) && ((whole % 100 < 10) || (whole % 100 >= 20)))
                         ? 1
                         : 2);
 
             case 'sl':
-                return (count % 100 == 1)
+                return (whole % 100 == 1)
                     ? 0
-                    : ((count % 100 == 2)
+                    : ((whole % 100 == 2)
                         ? 1
-                        : (((count % 100 == 3) || (count % 100 == 4))
+                        : (((whole % 100 == 3) || (whole % 100 == 4))
                             ? 2
                             : 3));
 
             case 'mk':
-                return (count % 10 == 1)
+                return (whole % 10 == 1)
                     ? 0
                     : 1;
 
             case 'mt':
                 return (count == 1)
                     ? 0
-                    : (((count === 0) || ((count % 100 > 1) && (count % 100 < 11)))
+                    : (((count === 0) || ((whole % 100 > 1) && (whole % 100 < 11)))
                         ? 1
-                        : (((count % 100 > 10) && (count % 100 < 20))
+                        : (((whole % 100 > 10) && (whole % 100 < 20))
                             ? 2
                             : 3));
 
             case 'lv':
                 return (count === 0)
                     ? 0
-                    : (((count % 10 == 1) && (count % 100 != 11))
+                    : (((whole % 10 == 1) && (whole % 100 != 11))
                         ? 1
                         : 2);
 
             case 'pl':
                 return (count == 1)
                     ? 0
-                    : (((count % 10 >= 2) && (count % 10 <= 4) && ((count % 100 < 12) || (count % 100 > 14)))
+                    : (((whole % 10 >= 2) && (whole % 10 <= 4) && ((whole % 100 < 12) || (whole % 100 > 14)))
                         ? 1
                         : 2);
 
@@ -813,7 +858,7 @@
             case 'ro':
                 return (count == 1)
                     ? 0
-                    : (((count === 0) || ((count % 100 > 0) && (count % 100 < 20)))
+                    : (((count === 0) || ((whole % 100 > 0) && (whole % 100 < 20)))
                         ? 1
                         : 2);
 
@@ -824,9 +869,9 @@
                         ? 1
                         : ((count == 2)
                             ? 2
-                            : (((count % 100 >= 3) && (count % 100 <= 10))
+                            : (((whole % 100 >= 3) && (whole % 100 <= 10))
                                 ? 3
-                                : (((count % 100 >= 11) && (count % 100 <= 99))
+                                : (((whole % 100 >= 11) && (whole % 100 <= 99))
                                     ? 4
                                     : 5))));
 

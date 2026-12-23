@@ -35,9 +35,9 @@ declare module 'lang.js' {
         handleMissingKeysUsing(handler?: MissingKeyHandler): void;
         has(key: string, locale?: string): boolean;
         get<T = string>(key: string, replacements?: Replacements, locale?: string): T;
-        trans<T = string>(key: string, replacements?: Replacements): T;
+        trans<T = string>(key: string, replacements?: Replacements, locale?: string): T;
         __<T = string>(key: string, replacements?: Replacements, locale?: string): T;
-        choice(key: string, number: number, replacements?: Replacements, locale?: string): string;
-        transChoice(key: string, count: number, replacements?: Replacements, locale?: string): string;
+        choice(key: string, number: number | readonly unknown[], replacements?: Replacements, locale?: string): string;
+        transChoice(key: string, count: number | readonly unknown[], replacements?: Replacements, locale?: string): string;
     }
 }

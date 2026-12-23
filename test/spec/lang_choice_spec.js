@@ -176,6 +176,7 @@ describe('The lang.choice() method', function () {
                 'en.test': {
                     exclusive: '[0,1] low|]1,4[ middle|[4,Inf[ high',
                     infinite: ']-Inf,0[ negative|[0,0] zero|]0,+Inf] positive',
+                    bounds: ']1,4[ inside|[0,9] outside',
                     any: '[*,5] up to five|]5,*] more',
                     set: '{1,3} one or three|{ 12 } twelve|[13,*] many'
                 }
@@ -186,6 +187,7 @@ describe('The lang.choice() method', function () {
         }
         expect(choose('exclusive', [0, 1, 2, 3, 4, 50])).toEqual(['low', 'low', 'middle', 'middle', 'high', 'high']);
         expect(choose('infinite', [-5, -1, 0, 1, 100])).toEqual(['negative', 'negative', 'zero', 'positive', 'positive']);
+        expect(choose('bounds', [1, 2, 3, 4])).toEqual(['outside', 'inside', 'inside', 'outside']);
         expect(choose('any', [-5, 5, 6])).toEqual(['up to five', 'up to five', 'more']);
         expect(choose('set', [1, 3, 13])).toEqual(['one or three', 'one or three', 'many']);
     });

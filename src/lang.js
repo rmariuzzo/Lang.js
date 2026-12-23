@@ -43,6 +43,9 @@
     var intervalRegexp = /^({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\*|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\*|\-?\d+(\.\d+)?)\s*([\[\]])$/;
     var anyIntervalRegexp = /({\s*(\-?\d+(\.\d+)?[\s*,\s*\-?\d+(\.\d+)?]*)\s*})|([\[\]])\s*(-Inf|\*|\-?\d+(\.\d+)?)\s*,\s*(\+?Inf|\*|\-?\d+(\.\d+)?)\s*([\[\]])/;
 
+    // An interval at the start of a message, followed by its text.
+    var leadingIntervalRegexp = new RegExp('^(?:' + anyIntervalRegexp.source + ')');
+
     // Default options //
 
     var defaults = {
@@ -286,16 +289,16 @@
         // Separate the plural from the singular, if any
         var messageParts = message.split('|');
 
-        // Get the explicit rules, If any
+        // Get the explicit rules, if any. Each one has the same index as its message part.
         var explicitRules = [];
 
         for (var i = 0; i < messageParts.length; i++) {
             messageParts[i] = messageParts[i].trim();
 
-            if (anyIntervalRegexp.test(messageParts[i])) {
-                var messageSpaceSplit = messageParts[i].split(/\s/);
-                explicitRules.push(messageSpaceSplit.shift());
-                messageParts[i] = messageSpaceSplit.join(' ');
+            var interval = messageParts[i].match(leadingIntervalRegexp);
+            if (interval) {
+                explicitRules[i] = interval[0];
+                messageParts[i] = messageParts[i].slice(interval[0].length).replace(/^\s/, '').replace(/\s/g, ' ');
             }
         }
 
@@ -306,7 +309,7 @@
 
         // Check the explicit rules
         for (var j = 0; j < explicitRules.length; j++) {
-            if (this._testInterval(number, explicitRules[j])) {
+            if (explicitRules[j] && this._testInterval(number, explicitRules[j])) {
                 return replace(messageParts[j]);
             }
         }

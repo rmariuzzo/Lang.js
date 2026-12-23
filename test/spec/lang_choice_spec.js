@@ -158,4 +158,57 @@ describe('The lang.choice() method', function () {
         lang.setFallback('es');
         expect(lang.choice(':count apples', 3)).toBe('3 manzanas');
     });
+
+    it('should keep the spaces of a message without plural forms', function () {
+        lang = new Lang({ messages: { 'en.test': { single: ' one ', plural: ' one | many ' } } });
+        expect(lang.choice('test.single', 1)).toBe(' one ');
+        expect(lang.choice('test.plural', 1)).toBe('one');
+        expect(lang.choice('test.plural', 2)).toBe('many');
+    });
+
+    it('should not throw without messages', function () {
+        expect(new Lang().choice('one|many', 1)).toBe('one');
+    });
+
+    it('should support exclusive and infinite ranges', function () {
+        lang = new Lang({
+            messages: {
+                'en.test': {
+                    exclusive: '[0,1] low|]1,4[ middle|[4,Inf[ high',
+                    infinite: ']-Inf,0[ negative|[0,0] zero|]0,+Inf] positive',
+                    any: '[*,5] up to five|]5,*] more',
+                    set: '{1,3} one or three|{ 12 } twelve|[13,*] many'
+                }
+            }
+        });
+        function choose(key, counts) {
+            return counts.map(function (count) { return lang.choice('test.' + key, count); });
+        }
+        expect(choose('exclusive', [0, 1, 2, 3, 4, 50])).toEqual(['low', 'low', 'middle', 'middle', 'high', 'high']);
+        expect(choose('infinite', [-5, -1, 0, 1, 100])).toEqual(['negative', 'negative', 'zero', 'positive', 'positive']);
+        expect(choose('any', [-5, 5, 6])).toEqual(['up to five', 'up to five', 'more']);
+        expect(choose('set', [1, 3, 13])).toEqual(['one or three', 'one or three', 'many']);
+    });
+
+    it('should read ranges only at the start of each form', function () {
+        lang = new Lang({
+            messages: {
+                'en.test': {
+                    spaces: '[1, 5] some|[6, *] many',
+                    joined: '{0}None|{1}One',
+                    inside: 'Take {1} pill|Take :count pills',
+                    mixed: 'one|{2} two|many'
+                }
+            }
+        });
+        expect(lang.choice('test.spaces', 2)).toBe('some');
+        expect(lang.choice('test.spaces', 7)).toBe('many');
+        expect(lang.choice('test.joined', 0)).toBe('None');
+        expect(lang.choice('test.joined', 1)).toBe('One');
+        expect(lang.choice('test.inside', 1)).toBe('Take {1} pill');
+        expect(lang.choice('test.inside', 2)).toBe('Take 2 pills');
+        expect(lang.choice('test.mixed', 1)).toBe('one');
+        expect(lang.choice('test.mixed', 2)).toBe('two');
+        expect(lang.choice('test.mixed', 3)).toBe('two');
+    });
 });

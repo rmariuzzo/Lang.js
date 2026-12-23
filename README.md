@@ -5,7 +5,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/lang.js.svg)](https://www.npmjs.com/package/lang.js)
 [![License](https://img.shields.io/npm/l/lang.js.svg)](LICENSE)
 
-Use your Laravel translations in JavaScript, with the same API as Laravel's [`Translator`](https://laravel.com/docs/localization). It has no dependencies and includes TypeScript types.
+Use your Laravel translations in JavaScript, with an API based on Laravel's [`Translator`](https://laravel.com/docs/localization). It has no dependencies and includes TypeScript types.
 
 ## Installation
 
@@ -68,6 +68,14 @@ lang.get('messages.home.title'); // "Home"
 lang.get('forum/thread.reply'); // "Reply"
 ```
 
+Use `addLines()` to add more messages later:
+
+```js
+lang.addLines({ 'messages.home.subtitle': 'Welcome' }, 'en');
+
+lang.get('messages.home.subtitle'); // "Welcome"
+```
+
 ### Replacements
 
 Placeholders follow the case used in the message:
@@ -79,6 +87,23 @@ const lang = new Lang({
 
 lang.get('messages.hello', { name: 'ana' }); // "Hello ana, Ana and ANA"
 ```
+
+Use a function to wrap the text of a tag, and `stringable()` to format objects:
+
+```js
+const lang = new Lang({
+    messages: { 'en.messages': { terms: 'Read the <link>terms</link> before :date' } }
+});
+
+lang.stringable(Date, date => date.toISOString().slice(0, 10));
+
+lang.get('messages.terms', {
+    link: text => `<a href="/terms">${text}</a>`,
+    date: new Date('2030-01-15')
+}); // 'Read the <a href="/terms">terms</a> before 2030-01-15'
+```
+
+> **Note:** Replacements are not escaped. If you use the message as HTML, escape the values that come from your users.
 
 ### Plurals
 
@@ -149,6 +174,23 @@ const lang = new Lang({
 lang.get('faq.questions'); // ["Who?", "Why?"]
 ```
 
+Or use `array()`, which doesn't need the option and throws an error if the value is not an array or object. `string()` does the same for strings.
+
+### Locales
+
+Messages that are not found in the current locale are taken from the fallback one. To use more locales, or to change their order:
+
+```js
+lang.determineLocalesUsing(locales => ['es_MX', 'es', ...locales]);
+```
+
+To check or get a message without the fallback:
+
+```js
+lang.hasForLocale('messages.home', 'es');
+lang.get('messages.home', {}, 'es', false);
+```
+
 ### Missing messages
 
 When a message is not found, its key is returned. Use a handler to report it, or to return a different text:
@@ -168,15 +210,21 @@ lang.get('messages.home'); // "[messages.home]"
 
 | Method | Description |
 |---|---|
-| `get(key, replacements?, locale?)` | Get a message, or the key if not found. |
+| `get(key, replacements?, locale?, fallback?)` | Get a message, or the key if not found. Set `fallback` to `false` to only use the given locale. |
+| `string(key, replacements?, locale?, fallback?)` | Same as `get()`, but throws an error if the value is not a string. |
+| `array(key, replacements?, locale?, fallback?)` | Get an array or object, or throw an error. |
 | `trans(key, replacements?, locale?)` | Alias of `get()`. |
 | `__(key, replacements?, locale?)` | Get a message, including the ones from JSON files. |
 | `choice(key, count, replacements?, locale?)` | Get the plural form of a message for the given count. |
 | `transChoice(key, count, replacements?, locale?)` | Alias of `choice()`. |
-| `has(key, locale?)` | Check if a message exists in the locale or in the fallback. |
+| `has(key, locale?, fallback?)` | Check if a message exists in the locale or in the fallback. |
+| `hasForLocale(key, locale?)` | Check if a message exists in the locale only. |
 | `getLocale()` / `setLocale(locale)` | Get or set the current locale. |
 | `getFallback()` / `setFallback(locale)` | Get or set the fallback locale. |
+| `determineLocalesUsing(callback)` | Set the function that chooses which locales are used, and their order. |
 | `setMessages(messages)` | Replace all the messages. |
+| `addLines(lines, locale, namespace?)` | Add messages to a locale. |
+| `stringable(type, handler)` | Set how to format the objects of a class in replacements. |
 | `handleMissingKeysUsing(handler)` | Set the function to call when a message is not found. |
 
 ## Contributing

@@ -52,6 +52,8 @@ php artisan lang:js --module resources/js/messages.js
 | `returnArrays` | Set to `true` to [get arrays and objects](#arrays-and-objects). |
 | `missingKeyHandler` | A function to call when a [message is not found](#missing-messages). |
 
+<a name="messages-source-format"></a>
+
 ### Messages
 
 Messages are grouped by locale and file name. Use dots for nested messages, and slashes for files in a subdirectory:
